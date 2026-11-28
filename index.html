@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Baby">
+<meta name="theme-color" content="#FBF6EF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15161C" media="(prefers-color-scheme: dark)">
+<title>Baby Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button class="kid-chip" data-act="kid-menu" id="kidChip"></button>
+    <button class="sync-dot" data-act="go-settings" id="syncDot" aria-label="Sync status"></button>
+  </header>
+  <main id="view"></main>
+  <nav id="tabs">
+    <button data-act="tab" data-tab="today"><span>🏠</span>Today</button>
+    <button data-act="tab" data-tab="history"><span>📋</span>History</button>
+    <button data-act="tab" data-tab="sleep"><span>🌙</span>Sleep</button>
+    <button data-act="tab" data-tab="trends"><span>📈</span>Trends</button>
+    <button data-act="tab" data-tab="settings"><span>⚙️</span>Settings</button>
+  </nav>
+</div>
+<div id="sheetWrap" hidden>
+  <div class="backdrop" data-act="close-sheet"></div>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="grab"></div>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
