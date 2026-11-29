@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -145,7 +145,8 @@ const TYPES = {
   wake: { icon: '☀️', label: 'Woke up', color: 'var(--c-wake)' },
 };
 const QUICK = ['nurse', 'bottle', 'food', 'diaper', 'sleep', 'bath'];
-const icon = (type, cls = 'ic') => `<span class="${cls}" style="background:color-mix(in srgb,${TYPES[type].color} 22%,transparent)">${TYPES[type].icon}</span>`;
+const icon = type => `<span class="ic" style="--tc:${TYPES[type].color}">${TYPES[type].icon}</span>`;
+const tile = (type, sub, extra = '') => `<button class="qa" style="--tc:${TYPES[type].color}" data-act="add" data-type="${type}" ${extra}><span class="oval"><span>${TYPES[type].icon}</span></span>${TYPES[type].label}<small>${sub || '&nbsp;'}</small></button>`;
 
 let _ev = null;
 function invalidate() { _ev = null; }
@@ -386,7 +387,7 @@ function todayView(kid) {
   const lastNurse = [...list].reverse().find(e => e.type === 'nurse' && e.end && e.segs && e.segs.length);
   const sub = {
     nurse: runNurse ? '● running' : lastNurse ? 'last: ' + (lastNurse.segs[lastNurse.segs.length - 1].side === 'L' ? 'Left' : 'Right') : '',
-    bottle: lf ? ago(lf.start) : '', diaper: ld ? ago(ld.start) : '', bath: lb ? Math.floor((now - lb.start) / D) ? Math.floor((now - lb.start) / D) + 'd ago' : 'today' : '',
+    bottle: lf ? 'fed ' + ago(lf.start) : '', diaper: ld ? ago(ld.start) : '', bath: lb ? Math.floor((now - lb.start) / D) ? Math.floor((now - lb.start) / D) + 'd ago' : 'today' : '',
     sleep: p.running ? '● asleep' : '', food: ''
   };
   let html = '';
@@ -395,32 +396,55 @@ function todayView(kid) {
     html += `<div class="card active"><div class="row between"><div><h3 style="margin:0 0 4px">Nursing ${side ? '· ' + (side === 'L' ? 'Left' : 'Right') : '· paused'}</h3><div class="big timer" data-nurse="${runNurse.id}"></div></div><button class="btn" data-act="add" data-type="nurse">Open</button></div></div>`;
   }
   html += sleepCard(kid, p);
-  html += `<div class="grid">${QUICK.map(ty => `<button class="qa" data-act="add" data-type="${ty}">${icon(ty)}${TYPES[ty].label}<small>${sub[ty] || ''}</small></button>`).join('')}</div>`;
+  html += `<div class="grid">${QUICK.map(ty => tile(ty, sub[ty])).join('')}</div>`;
   html += `<div class="card"><h3>Today</h3><div class="stats">
-    <div class="stat"><b>≈ ${round1(t.eqOz)} oz</b><span>total intake · ${Math.round(t.totalCal)} cal</span></div>
+    <div class="stat hero"><b>≈ ${round1(t.eqOz)} oz</b><span>total intake today · ${Math.round(t.totalCal)} cal (milk + food)</span></div>
     <div class="stat"><b>${round1(t.milkOz)} oz</b><span>bottles (${t.bottles})${t.nurseN ? ` + ${t.nurseN} nursing, ${fmtDur(t.nurseMs)}` : ''}</span></div>
     <div class="stat"><b>${Math.round(t.foodCal)} cal</b><span>food (≈ ${round1(ozEq(t.foodCal, kid))} oz milk)</span></div>
     <div class="stat"><b>${t.diapers}</b><span>diapers · ${t.wet} wet, ${t.dirty} dirty</span></div>
     <div class="stat"><b>${fmtDur(t.napMs)}</b><span>naps (${t.naps})</span></div>
-    <div class="stat"><b>${lf ? ago(lf.start).replace(' ago', '') : '—'}</b><span>since last feed</span></div>
   </div>${t.nurseN ? '<p class="note" style="margin:10px 0 0">Nursing can\'t be measured in oz, so it shows as time and isn\'t in the oz total.</p>' : ''}</div>`;
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
   html += `<div class="card"><div class="row between"><h3 style="margin:0">Recent</h3><button class="btn ghost sm" data-act="tab" data-tab="history">All</button></div><div class="list">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today.</p>'}</div></div>`;
   return html;
 }
 
+function calendarCard(kid) {
+  const today = sod(Date.now());
+  const m0 = new Date(S.calMonth || S.histDay); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+  const first = m0.getTime(), next = new Date(m0); next.setMonth(m0.getMonth() + 1);
+  const marks = new Map();
+  for (const e of evs(kid.id)) {
+    if (e.start < first || e.start >= next.getTime()) continue;
+    const k = sod(e.start), v = marks.get(k) || {};
+    if (['bottle', 'nurse', 'food'].includes(e.type)) v.f = 1; else if (e.type === 'sleep' || e.type === 'wake') v.s = 1; else if (e.type === 'diaper') v.d = 1; else if (e.type === 'bath') v.b = 1;
+    marks.set(k, v);
+  }
+  let cells = '';
+  for (let i = 0; i < m0.getDay(); i++) cells += '<span></span>';
+  for (let d = new Date(m0); d < next; d.setDate(d.getDate() + 1)) {
+    const k = d.getTime(), v = marks.get(k) || {}, fut = k > today;
+    const dots = [v.f && 'var(--c-bottle)', v.s && 'var(--c-sleep)', v.d && 'var(--c-diaper)', v.b && 'var(--c-bath)'].filter(Boolean).map(c => `<i style="--tc:${c}"></i>`).join('');
+    cells += `<button class="d ${k === S.histDay ? 'sel' : ''} ${k === today ? 'today' : ''} ${fut ? 'out' : ''}" data-act="cal-day" data-d="${k}">${d.getDate()}<span class="dots">${dots}</span></button>`;
+  }
+  const canNext = next.getTime() <= today;
+  return `<div class="card"><div class="cal-head"><button data-act="cal" data-d="-1">‹</button><b>${m0.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b><button data-act="cal" data-d="1" ${canNext ? '' : 'disabled style="opacity:.25"'}>›</button></div>
+    <div class="cal">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="dow">${x}</span>`).join('')}${cells}</div>
+    <div class="legend" style="justify-content:center;margin-top:10px"><span><i style="background:var(--c-bottle)"></i>Feeding</span><span><i style="background:var(--c-sleep)"></i>Sleep</span><span><i style="background:var(--c-diaper)"></i>Diaper</span><span><i style="background:var(--c-bath)"></i>Bath</span></div></div>`;
+}
 function historyView(kid) {
   const d0 = S.histDay, d1 = addDays(d0, 1), t = dayTotals(kid, d0);
   const list = evs(kid.id).filter(e => (e.start >= d0 && e.start < d1) || (e.type === 'sleep' && e.start < d0 && (e.end || Date.now()) > d0)).reverse();
-  return `<div class="daynav"><button data-act="day" data-d="-1">‹</button><div style="text-align:center"><div class="mid">${fmtDay(d0)}</div><div class="small muted">${new Date(d0).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}</div></div><button data-act="day" data-d="1" ${d0 >= sod(Date.now()) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
-  <div class="card"><div class="stats">
+  return `${calendarCard(kid)}
+  <div class="card"><div class="dayhead"><div><div class="mid">${fmtDay(d0)}</div><div class="small muted">${new Date(d0).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div></div><button class="btn sm" data-act="add-past">+ Add</button></div>
+    <div class="stats" style="margin-top:10px">
     <div class="stat"><b>≈ ${round1(t.eqOz)} oz</b><span>${Math.round(t.totalCal)} cal total</span></div>
     <div class="stat"><b>${t.diapers}</b><span>${t.wet} wet · ${t.dirty} dirty</span></div>
     <div class="stat"><b>${fmtDur(t.napMs)}</b><span>${t.naps} naps</span></div>
     <div class="stat"><b>${fmtDur(t.nightMs)}</b><span>night sleep</span></div>
   </div></div>
-  <div class="card"><div class="list">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day.</p>'}</div>
-  <button class="btn ghost block" style="margin-top:10px" data-act="add-past">+ Add a past entry</button></div>`;
+  <div class="card"><div class="list">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day. Tap + Add.</p>'}</div>
+  ${list.length ? '<p class="note" style="margin:8px 0 0">Tap any entry to change or delete it.</p>' : ''}</div>`;
 }
 
 function sleepView(kid) {
@@ -523,7 +547,7 @@ function settingsView(kid) {
   <div class="card"><h3>Sync between phones</h3>${syncBody}</div>
   <div class="card"><h3>This phone</h3>
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
-    <div class="field"><label>Look</label><div class="seg">${['auto', 'light', 'dark'].map(x => `<button class="${(LS.get('theme', 'auto')) === x ? 'on' : ''}" data-act="theme" data-v="${x}">${x === 'auto' ? 'Match phone' : x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Look</label><div class="seg">${[['fun', '🎉 Fun'], ['light', '☀️ Light'], ['auto', 'Match phone']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card"><h3>Saved foods</h3>${fs.length ? `<div class="list">${fs.map(f => `<div class="item"><span class="ic" style="background:var(--soft)">🥣</span><div class="tx"><b>${esc(f.name)}</b><span>${f.cal} cal per serving</span></div><button class="btn ghost sm" data-act="food-del" data-id="${f.id}">Remove</button></div>`).join('')}</div>` : '<p class="small muted">Foods you save while logging show up here.</p>'}</div>
   <div class="card"><h3>Backup</h3><p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
@@ -532,34 +556,65 @@ function settingsView(kid) {
 
 /* ---------------- sheets ---------------- */
 let SH = null; // current sheet state
-function openSheet(html, state) { SH = state || {}; $('#sheetBody').innerHTML = html; $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick(); }
-function closeSheet() { $('#sheetWrap').hidden = true; SH = null; document.body.style.overflow = ''; render(); }
+function openSheet(html, state) { SH = state || {}; $('.sheet').scrollTop = 0; $('#sheetBody').innerHTML = html; $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick(); }
+function closeSheet() { $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 2200); }
 const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><input type="datetime-local" id="${id}" value="${toInput(ms)}"></div>`;
 const noteField = v => `<div class="field"><label>Note</label><textarea id="fNote" placeholder="Optional">${esc(v || '')}</textarea></div>`;
 const actions = (rec, saveLabel = 'Save') => `<div class="actions">${rec && rec.updated ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet">${saveLabel}</button></div>`;
 const title = (type, editing) => `<h2>${icon(type)} ${editing ? 'Edit ' : ''}${TYPES[type].label}</h2>`;
-const newEvent = (type, extra = {}) => ({ id: uid(), t: 'event', kid: curKid().id, type, start: Date.now(), ...extra });
+const baseNow = () => S.addBase ? Math.min(S.addBase + (Date.now() - sod(Date.now())), addDays(S.addBase, 1) - M) : Date.now();
+const newEvent = (type, extra = {}) => ({ id: uid(), t: 'event', kid: curKid().id, type, start: baseNow(), ...extra });
+
+/* ---------------- quick picks (most-used entries) ---------------- */
+function topBottles(kid) {
+  const c = new Map();
+  for (const e of evs(kid.id)) if (e.type === 'bottle' && +e.oz > 0) {
+    const oz = round1(+e.oz), milk = e.milk || 'formula', k = oz + '|' + milk;
+    const v = c.get(k) || { oz, milk, n: 0, last: 0 }; v.n++; v.last = Math.max(v.last, e.start); c.set(k, v);
+  }
+  const out = [...c.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 3);
+  for (const d of [{ oz: 6, milk: 'formula' }, { oz: 4, milk: 'formula' }, { oz: 4, milk: 'breast' }, { oz: 2, milk: 'breast' }])
+    if (out.length < 3 && !out.find(o => o.oz === d.oz && o.milk === d.milk)) out.push(d);
+  return out;
+}
+function topMeals(kid) {
+  const c = new Map();
+  for (const e of evs(kid.id)) if (e.type === 'food' && e.items && e.items.length) {
+    const items = e.items.map(i => ({ food: i.food || null, name: i.name, cal: +i.cal || 0, qty: +i.qty || 1 }));
+    const k = items.map(i => i.name.toLowerCase() + '×' + i.qty).sort().join('+');
+    const v = c.get(k) || { items, n: 0, last: 0 }; v.n++; if (e.start >= v.last) { v.last = e.start; v.items = items; } c.set(k, v);
+  }
+  const out = [...c.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 3);
+  for (const f of foods()) {
+    if (out.length >= 3) break;
+    if (!out.find(m => m.items.length === 1 && m.items[0].name.toLowerCase() === f.name.toLowerCase() && m.items[0].qty === 1)) out.push({ items: [{ food: f.id, name: f.name, cal: f.cal, qty: 1 }] });
+  }
+  return out;
+}
+const milkName = m => m === 'breast' ? 'Breast milk' : m === 'mixed' ? 'Mixed' : 'Formula';
 
 const SHEETS = {
   bottle(rec) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'bottle');
     const r = rec || newEvent('bottle', { oz: last ? last.oz : 4, milk: last ? last.milk : 'formula' });
-    openSheet(`${title('bottle', !!rec)}${timeField('fTime', r.start)}
-      <div class="field"><label>Amount (oz)</label><div class="stepper"><button data-act="oz" data-d="-0.5">−</button><input id="fOz" type="number" inputmode="decimal" step="0.5" min="0" value="${r.oz}"><button data-act="oz" data-d="0.5">+</button></div>
-      <div class="chips" style="margin-top:10px">${[2, 3, 4, 5, 6, 7, 8].map(o => `<button class="chip" data-act="oz-set" data-v="${o}">${o} oz</button>`).join('')}</div></div>
+    const qp = rec ? '' : `<div class="field"><label>One tap to log</label><div class="quick">${topBottles(curKid()).map(b => `<button class="qp" style="--tc:${b.milk === 'breast' ? 'var(--c-nurse)' : b.milk === 'mixed' ? 'var(--c-sleep)' : 'var(--c-bottle)'}" data-act="quick-bottle" data-oz="${b.oz}" data-milk="${b.milk}"><b>${b.oz} oz</b><span>${milkName(b.milk)}</span></button>`).join('')}</div></div><div class="or">or enter it</div>`;
+    openSheet(`${title('bottle', !!rec)}${timeField('fTime', r.start)}${qp}
+      <div class="field"><label>Amount (oz)</label><div class="stepper"><button data-act="oz" data-d="-0.5">−</button><input id="fOz" type="number" inputmode="decimal" step="0.5" min="0" value="${r.oz}"><button data-act="oz" data-d="0.5">+</button></div></div>
       <div class="field"><label>Milk</label><div class="seg" id="fMilk">${[['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Mixed']].map(([k, l]) => `<button class="${r.milk === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
       <p class="small muted" id="fCalTxt"></p>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bottle' });
     updBottle();
   },
   food(rec) {
     const r = rec || newEvent('food', { items: [] });
-    openSheet(`${title('food', !!rec)}${timeField('fTime', r.start)}
-      <div class="field"><label>Tap to add (tap again for more)</label><div class="chips" id="fFoods"></div></div>
-      <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Banana pouch" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
+    const meals = rec ? [] : topMeals(curKid());
+    const qp = meals.length ? `<div class="field"><label>One tap to log</label><div class="quick">${meals.map((m, i) => { const cal = m.items.reduce((s, x) => s + x.cal * x.qty, 0); return `<button class="qp wide" style="--tc:${['var(--c-food)', 'var(--green)', 'var(--red)'][i]}" data-act="quick-meal" data-i="${i}"><b>${esc(m.items.map(x => x.name + (x.qty > 1 ? ' ×' + x.qty : '')).join(' + '))}</b><span>${Math.round(cal)} cal · ≈${round1(ozEq(cal, curKid()))} oz</span></button>`; }).join('')}</div></div><div class="or">or build it</div>` : '';
+    openSheet(`${title('food', !!rec)}${timeField('fTime', r.start)}${qp}
+      <div class="field"><label>Your foods (tap again for 2, 3…)</label><div class="chips" id="fFoods"></div></div>
+      <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Apple mango pouch" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
         <label class="toggle small"><span>Save to my foods</span><input type="checkbox" id="fNewSave" checked></label>
         <button class="btn ghost block sm" data-act="food-new">Add</button></div>
-      <div id="fItems"></div>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'food', items: JSON.parse(JSON.stringify(r.items || [])) });
+      <div id="fItems"></div>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'food', items: JSON.parse(JSON.stringify(r.items || [])), meals });
     updFood();
   },
   diaper(rec) {
@@ -601,7 +656,7 @@ const SHEETS = {
   },
   wake(rec) {
     const now = Date.now(), d0 = sod(now);
-    const r = rec || newEvent('wake', { start: now < d0 + 11 * H ? now : d0 + 7 * H });
+    const r = rec || newEvent('wake', { start: S.addBase ? S.addBase + 7 * H : now < d0 + 11 * H ? now : d0 + 7 * H });
     openSheet(`${title('wake', !!rec)}<p class="small muted">The time ${esc(curKid().name)} got up for the day. (If you log night sleep and tap “Wake up” in the morning, this happens automatically.)</p>${timeField('fTime', r.start, 'Woke up at')}${actions(rec)}`, { rec: r, type: 'wake' });
   },
   nurse(rec) {
@@ -625,13 +680,13 @@ const SHEETS = {
     updNurse();
   },
   nurseManual() {
-    const r = newEvent('nurse', { start: Date.now() - 20 * M });
+    const r = newEvent('nurse', { start: baseNow() - 20 * M });
     openSheet(`${title('nurse')}${timeField('fTime', r.start, 'Started')}
       <div class="row"><div class="field" style="flex:1"><label>Left (min)</label><input id="fL" type="number" inputmode="numeric" value="10"></div><div class="field" style="flex:1"><label>Right (min)</label><input id="fR" type="number" inputmode="numeric" value="10"></div></div>
       ${noteField('')}${actions(null)}`, { rec: r, type: 'nurse', manual: true });
   },
   pick() {
-    openSheet(`<h2>Add a past entry</h2><div class="grid">${[...QUICK, 'wake'].map(t => `<button class="qa" data-act="add" data-type="${t}" data-past="1">${icon(t)}${TYPES[t].label}</button>`).join('')}</div>`, {});
+    openSheet(`<h2>Add to ${S.addBase ? fmtDay(S.addBase) : 'today'}</h2><div class="grid">${[...QUICK, 'wake'].map(t => tile(t, '', 'data-past="1"')).join('')}</div>`, {});
   }
 };
 
@@ -690,10 +745,22 @@ function saveSheet() {
 
 /* ---------------- actions ---------------- */
 const ACT = {
-  tab(el) { S.tab = el.dataset.tab; LS.set('tab', S.tab); if (S.tab === 'history') S.histDay = sod(Date.now()); render(); window.scrollTo(0, 0); },
+  tab(el) { S.tab = el.dataset.tab; LS.set('tab', S.tab); if (S.tab === 'history') { S.histDay = sod(Date.now()); S.calMonth = null; } render(); window.scrollTo(0, 0); },
   'go-settings'() { S.tab = 'settings'; LS.set('tab', S.tab); render(); },
   add(el) { const ty = el.dataset.type; if (el.dataset.past && ty === 'nurse') return SHEETS.nurseManual(); if (el.dataset.past && ty === 'sleep') { SHEETS.sleep(null); ACT['sleep-mode']({ dataset: { v: 'past' } }); return; } SHEETS[ty](null); },
-  'add-past'() { SHEETS.pick(); },
+  'add-past'() { S.addBase = S.histDay < sod(Date.now()) ? S.histDay : null; SHEETS.pick(); },
+  'quick-bottle'(el) {
+    const r = SH.rec, t = fromInput($('#fTime').value); r.start = isNaN(t) ? baseNow() : t;
+    r.oz = +el.dataset.oz; r.milk = el.dataset.milk; Store.save(r); closeSheet(); toast(`🍼 Logged ${r.oz} oz ${milkName(r.milk).toLowerCase()}`);
+  },
+  'quick-meal'(el) {
+    const m = SH.meals[+el.dataset.i], r = SH.rec, t = fromInput($('#fTime').value); r.start = isNaN(t) ? baseNow() : t;
+    r.items = m.items.map(x => ({ ...x }));
+    r.items.forEach(i => { const f = i.food && Store.recs.get(i.food); if (f) { f.uses = (f.uses || 0) + 1; Store.save(f); } });
+    Store.save(r); closeSheet(); toast(`🥣 Logged ${Math.round(calOf(r, curKid()))} cal`);
+  },
+  cal(el) { const d = new Date(S.calMonth || sod(Date.now())); d.setDate(1); d.setMonth(d.getMonth() + +el.dataset.d); S.calMonth = d.getTime(); render(); },
+  'cal-day'(el) { S.histDay = +el.dataset.d; render(); },
   edit(el) { const r = Store.recs.get(el.dataset.id); if (r) SHEETS[r.type]({ ...r, segs: r.segs ? r.segs.map(s => ({ ...s })) : undefined, items: r.items ? r.items.map(i => ({ ...i })) : undefined }); },
   'close-sheet'() { closeSheet(); },
   'save-sheet'() { saveSheet(); },
@@ -708,7 +775,7 @@ const ACT = {
     if (!$('#fMode')) return;
     SH.mode = el.dataset.v; $$('#fMode button').forEach(b => b.classList.toggle('on', b.dataset.v === el.dataset.v));
     const past = el.dataset.v === 'past'; $('#fStartWrap').hidden = !past; $('#fEndWrap').hidden = !past;
-    if (past) { $('#fTime').value = toInput(Date.now() - H); $('#fEnd').value = toInput(Date.now()); }
+    if (past) { const b = baseNow(); $('#fTime').value = toInput(b - H); $('#fEnd').value = toInput(b); }
     $('#fSleepSave').textContent = past ? 'Save' : 'Start sleep';
   },
   'food-tap'(el) { const f = Store.recs.get(el.dataset.id); const it = SH.items.find(i => i.food === f.id); if (it) it.qty++; else SH.items.push({ food: f.id, name: f.name, cal: f.cal, qty: 1 }); updFood(); },
@@ -824,10 +891,12 @@ function tick() {
   $$('[data-nurse]').forEach(el => { const r = Store.recs.get(el.dataset.nurse); if (r) el.textContent = fmtClock(nurseMs(r)); });
   if (SH && SH.live && SH.rec) $$('[data-nside]').forEach(el => el.textContent = fmtClock(el.dataset.nside === 'T' ? nurseMs(SH.rec) : nurseMs(SH.rec, el.dataset.nside)));
 }
+function themePref() { const t = LS.get('theme', 'fun'); return t === 'dark' ? 'fun' : t; }
 function applyTheme() {
-  const t = LS.get('theme', 'auto');
-  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const t = themePref();
+  const fun = t === 'fun' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = fun ? 'fun' : 'light';
+  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', fun ? '#1c1446' : '#fff6ea'));
 }
 function renderSyncDot() {
   const el = $('#syncDot'); if (!el) return;
