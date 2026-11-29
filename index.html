@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.5.0">
+<link rel="stylesheet" href="styles.css?v=1.6.0">
 </head>
 <body>
 <div id="app">
@@ -33,11 +33,11 @@
 <div id="sheetWrap" hidden>
   <div class="backdrop" data-act="close-sheet"></div>
   <div class="sheet" role="dialog" aria-modal="true">
-    <div class="grab"></div>
+    <div class="sheet-head"><button class="sh-btn" id="sheetBack" data-act="sheet-back" hidden aria-label="Back">‹ Back</button><div class="grab"></div><button class="sh-btn x" data-act="close-sheet" aria-label="Close">✕</button></div>
     <div id="sheetBody"></div>
   </div>
 </div>
 <div id="toast" hidden></div>
-<script src="app.js?v=1.5.0"></script>
+<script src="app.js?v=1.6.0"></script>
 </body>
 </html>
