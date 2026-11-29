@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.11.0'; // keep in sync with version.json
+const APP_VERSION = '2.12.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -255,6 +255,10 @@ const IC = {
   pump: [['f', 'M12 3c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z']],
   bath: [['f', 'M3 11.5h18v1.5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z'], ['s', 'M7 19l-1 2M17 19l1 2'], ['s', 'M6 11.5V6.5a2 2 0 0 1 4 0'], ['s', 'M14 7.5h.01M17 5.5h.01M16.5 9h.01']],
   wake: [['f', 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'], ['s', 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4']],
+  sync: [['s', 'M4.5 12a7.5 7.5 0 0 1 13.2-4.9M19.5 12a7.5 7.5 0 0 1-13.2 4.9'], ['s', 'M18 3.5v4h-4M6 20.5v-4h4']],
+  phone: [['f', 'M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z']],
+  cloud: [['f', 'M7 18.5a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.7 3.9 3.9 0 0 1-.5 7.3z']],
+  kids: [['f', 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'], ['f', 'M4.5 20.5c0-4 3.4-7 7.5-7s7.5 3 7.5 7z']],
   pouch: [['f', 'M9.5 2.5h5v3h-5z'], ['f', 'M10.5 6h3v1.5h-3z'], ['f', 'M7 8.5h10l1 3v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-8z']],
   dwet: [['f', 'M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z']],
   dpoo: [['f', 'M8.5 9.5c0-2 1.6-3.5 3.5-5 .3 1.4 1.5 2 2.6 2.6A2.6 2.6 0 0 1 15.5 9.5z'], ['f', 'M6.5 10.5h11a2.5 2.5 0 0 1 0 5h-11a2.5 2.5 0 0 1 0-5z'], ['f', 'M4.5 16.5h15a2.5 2.5 0 0 1 0 5h-15a2.5 2.5 0 0 1 0-5z']],
@@ -271,6 +275,8 @@ function svgI(name, line) {
     ? `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${line ? 2 : 2.4}" stroke-linecap="round" stroke-linejoin="round"/>`
     : `<path d="${d}" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>`).join('')}</svg>`;
 }
+// card header: colored icon tile + title
+const hd = (ic, c, t, extra = '') => `<h3 class="ch"><span class="ti2 pop" style="--tc:${c}">${svgI(ic)}</span><span class="cht">${t}</span>${extra}</h3>`;
 const iconName = t => t === 'feed' ? 'bottle' : t;
 // "ink" = deep tile with colored icon (lists); "pop" = solid color tile with white icon (things you tap to log)
 const tileI = (t, kind = 'ink', color) => `<span class="ti2 ${kind}" style="--tc:${color || (TYPES[t] || TYPES.bottle).color}">${svgI(iconName(t))}</span>`;
@@ -737,7 +743,7 @@ function sleepView(kid) {
       const cls = it.actual && !it.running ? 'done' : (it === p.next || it.running) ? 'now' : '';
       const lbl = it.kind === 'wake' ? 'Woke up' : it.kind === 'bed' ? 'Bedtime' : `Nap ${it.i + 1}`;
       const tm = it.kind === 'wake' ? fmtTime(it.start) : it.kind === 'bed' ? (it.actual ? '' : '~') + fmtTime(it.start) : it.actual ? `${fmtTime(it.start)}–${it.running ? 'now' : fmtTime(it.end)}` : `~${fmtTime(it.start)}–${fmtTime(it.end)}`;
-      return `<li class="${cls}"><span class="dot"></span><span class="lbl">${lbl}${it.overdue ? ' <span class="pill warn">ready now</span>' : ''}</span><span class="t">${tm}</span></li>`;
+      return `<li class="${cls}"><span class="sic ${it.kind}">${svgI(it.kind === 'wake' ? 'wake' : 'sleep')}</span><span class="lbl">${lbl}${it.overdue ? ' <span class="pill warn">ready now</span>' : ''}</span><span class="t">${tm}</span></li>`;
     }).join('')}</ul>`;
   } else if (p.state === 'nowake') sched = `<p class="muted small">Log this morning's wake-up to see today's schedule.</p><button class="btn block" data-act="add" data-type="wake">Log wake-up time</button>`;
   else if (p.state === 'night') sched = `<p class="mid">Asleep for the night 🌙</p>`;
@@ -769,11 +775,11 @@ function sleepView(kid) {
   const nightT = avg(d => d.bed.end ? d.bed.end - d.bed.start : null);
   const bedM = median(h7.map(d => { let x = minsOfDay(d.bed.start); return x < 720 ? x + 1440 : x; }));
   const wakeM = median(h7.map(d => minsOfDay(d.w)));
-  return `<div class="card"><h3>Nap plan</h3><div class="seg">${opts}</div><p class="small muted" style="margin:8px 0 0">${plan.n} naps · ${how}</p></div>
-  <div class="card"><h3>Today's schedule</h3>${sched}
+  return `<div class="card">${hd('sleep', 'var(--c-sleep)', 'Nap plan')}<div class="seg">${opts}</div><p class="small muted" style="margin:8px 0 0">${plan.n} naps · ${how}</p></div>
+  <div class="card navyc">${hd('wake', '#f3b815', "Today's schedule")}${sched}
     <p class="note" style="margin-top:10px">Wake windows: ${wwTxt}${W.samples ? ` · tuned from ${W.samples} day${W.samples > 1 ? 's' : ''} of ${esc(kid.name)}'s sleep` : ' · typical for age (gets smarter as you log)'}</p></div>
   ${trHtml}
-  <div class="card"><h3>Last 7 days</h3>${h7.length ? `<div class="stats">
+  <div class="card">${hd('insights', 'var(--c-bottle)', 'Last 7 days')}${h7.length ? `<div class="stats">
     <div class="stat"><b>${napsN != null ? round1(napsN) : '—'}</b><span>naps / day</span></div>
     <div class="stat"><b>${napT != null ? fmtDur(napT) : '—'}</b><span>daytime sleep</span></div>
     <div class="stat"><b>${wakeM != null ? clockFromMins(wakeM) : '—'}</b><span>typical wake-up</span></div>
@@ -806,13 +812,13 @@ function trendsView(kid) {
   const past = days.slice(0, -1); const av = k => past.length ? past.reduce((s, d) => s + d[k], 0) / past.length : 0;
   const lb = [...evs(kid.id)].reverse().find(e => e.type === 'bath');
   return `<div class="seg" style="margin-bottom:12px">${[7, 14, 30].map(x => `<button class="${x === n ? 'on' : ''}" data-act="trend" data-n="${x}">${x} days</button>`).join('')}</div>
-  <div class="card"><h3>Intake (${unitName(kid)})</h3>${bars(days, [{ k: 'milk', c: 'var(--c-bottle)', n: 'Bottles' }, { k: 'food', c: 'var(--c-food)', n: 'Food (as milk)' }], '', v => useMl(kid) ? Math.round(v) : round1(v))}
+  <div class="card">${hd('bottle', 'var(--c-bottle)', `Intake (${unitName(kid)})`)}${bars(days, [{ k: 'milk', c: 'var(--c-bottle)', n: 'Bottles' }, { k: 'food', c: 'var(--c-food)', n: 'Food (as milk)' }], '', v => useMl(kid) ? Math.round(v) : round1(v))}
     <p class="small muted" style="margin:8px 0 0">Average (full days): ≈ ${useMl(kid) ? Math.round(av('milk') + av('food')) : round1(av('milk') + av('food'))} ${unitName(kid)} · ${Math.round(av('cal'))} cal / day${av('nurse') ? ` · ${round1(av('nurse'))} nursing sessions` : ''}</p></div>
-  <div class="card"><h3>Sleep (hours)</h3>${bars(days, [{ k: 'night', c: 'var(--c-sleep)', n: 'Night' }, { k: 'nap', c: 'color-mix(in srgb,var(--c-sleep) 45%,transparent)', n: 'Naps' }])}
+  <div class="card">${hd('sleep', 'var(--c-sleep)', 'Sleep (hours)')}${bars(days, [{ k: 'night', c: 'var(--c-sleep)', n: 'Night' }, { k: 'nap', c: 'color-mix(in srgb,var(--c-sleep) 45%,transparent)', n: 'Naps' }])}
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('night') + av('nap'))} h / day (${round1(av('nap'))} h naps)</p></div>
-  <div class="card"><h3>Diapers</h3>${bars(days, [{ k: 'wet', c: 'var(--c-bottle)', n: 'Wet' }, { k: 'dirty', c: 'var(--c-diaper)', n: 'Dirty' }], '', v => Math.round(v))}
+  <div class="card">${hd('diaper', 'var(--c-diaper)', 'Diapers')}${bars(days, [{ k: 'wet', c: 'var(--c-bottle)', n: 'Wet' }, { k: 'dirty', c: 'var(--c-diaper)', n: 'Dirty' }], '', v => Math.round(v))}
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('wet'))} wet · ${round1(av('dirty'))} dirty / day</p></div>
-  <div class="card"><h3>Baths</h3><p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} in the last ${n} days</p></div>`;
+  <div class="card">${hd('bath', 'var(--c-bath)', 'Baths')}<p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} in the last ${n} days</p></div>`;
 }
 
 // Sleep plan + trends share one tab.
@@ -828,16 +834,17 @@ function settingsView(kid) {
     ? `<p class="small" style="margin:0 0 4px">${Sync.gh ? `Saving to GitHub repo <b>${esc(c.ghRepo)}</b>` : `Signed in as <b>${esc((c.session && c.session.email) || '')}</b>`}</p>${status}
        <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Disconnect</button></div>`
     : `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`;
-  return `<div class="card"><h3>Kids</h3><div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
+  return `<div class="card">${hd('kids', '#f3b815', 'Kids')}<div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
     <button class="btn ghost block" style="margin-top:8px" data-act="kid-edit">+ Add a child</button></div>
-  <div class="card"><h3>Sync between phones</h3>${syncBody}</div>
-  <div class="card"><h3>This phone</h3>
+  <div class="card">${hd('sync', 'var(--c-bottle)', 'Sync between phones')}${syncBody}</div>
+  <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
     <div class="field"><label>Look</label><div class="seg">${[['day', 'Day'], ['simple', 'Simple'], ['fun', 'Purple']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
-  <div class="card"><h3>Saved foods</h3>${fs.length ? `<div class="list">${fs.map(f => `<div class="item"><span class="ic" style="background:var(--soft)">🥣</span><div class="tx"><b>${esc(f.name)}</b><span>${f.cal} cal per serving</span></div><button class="btn ghost sm" data-act="food-del" data-id="${f.id}">Remove</button></div>`).join('')}</div>` : '<p class="small muted">Foods you save while logging show up here.</p>'}</div>
-  <div class="card"><h3>Backup</h3><p class="small muted">Download everything as a file, or restore from one.</p>
+  <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
+    ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
+  <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
-  <div class="card"><h3>App version</h3><div class="row between"><span class="small">Baby Tracker <b>v${APP_VERSION}</b></span><button class="btn sm" data-act="check-update">Check for updates</button></div></div>`;
+  <div class="card">${hd('settings', '#2c4a9e', 'App version')}<div class="row between"><span class="small">Baby Tracker <b>v${APP_VERSION}</b></span><button class="btn sm" data-act="check-update">Check for updates</button></div></div>`;
 }
 
 /* ---------------- sheets ---------------- */
@@ -928,12 +935,12 @@ function logMenu(past) {
 }
 
 const SHEETS = {
-  bottle(rec) {
+  bottle(rec, keep) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'bottle');
-    const r = rec || newEvent('bottle', { oz: last ? last.oz : 4, milk: last ? last.milk : 'formula' });
+    const r = rec || newEvent('bottle', keep || { oz: last ? last.oz : 4, milk: last ? last.milk : 'formula' });
     const qp = rec ? '' : `<div class="field"><label>One tap to log</label><div class="quick">${topBottles(curKid()).map(b => `<button class="qp" style="--tc:${b.milk === 'breast' ? 'var(--c-nurse)' : b.milk === 'mixed' ? 'var(--c-sleep)' : 'var(--c-bottle)'}" data-act="quick-bottle" data-oz="${b.oz}" data-milk="${b.milk}"><b>${b.amt} ${unitName(curKid())}</b><span>${milkName(b.milk)}</span></button>`).join('')}</div></div>`;
     openSheet(`${rec ? title('bottle', true) : feedSwitch('bottle')}${timeField('fTime', r.start)}${qp}
-      <div class="wcard">${rec ? '' : '<div class="wc-h">Or enter it</div>'}${amountField(r.oz)}
+      <div class="wcard"><div class="wc-row"><div class="wc-h">${rec ? 'Amount' : 'Or enter it'}</div><div class="useg" id="fUnit">${['oz', 'ml'].map(u => `<button class="${unitName(curKid()) === u ? 'on' : ''}" data-act="unit" data-v="${u}">${u}</button>`).join('')}</div></div>${amountField(r.oz)}
       <div class="seg" id="fMilk">${[['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Mixed']].map(([k, l]) => `<button class="${r.milk === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div>
       <p class="small muted" id="fCalTxt"></p></div>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bottle' });
     updBottle();
@@ -1149,6 +1156,14 @@ const ACT = {
   'oz-set'(el) { $('#fOz').value = el.dataset.v; updBottle(); },
   'show-other'(el) { el.hidden = true; $('#otherWrap').hidden = false; },
   'show-note'(el) { el.hidden = true; $('#noteWrap').hidden = false; $('#fNote').focus(); },
+  unit(el) {
+    const kid = curKid(), u = el.dataset.v; if (unitName(kid) === u || !SH || SH.type !== 'bottle') return;
+    const oz = fromUnit(parseFloat($('#fOz').value) || 0, kid), start = fromInput($('#fTime').value), milk = $('#fMilk .on').dataset.v, note = ($('#fNote') || {}).value, rec = SH.rec, from = SH.from;
+    kid.unit = u; Store.save(kid);
+    if (rec.updated) { SHEETS.bottle({ ...rec, oz, start, milk }); } else SHEETS.bottle(null, { oz, milk, start });
+    if (note) { $('#fNote').value = note; $('.addnote').hidden = true; $('#noteWrap').hidden = false; }
+    if (from) { SH.from = from; $('#sheetBack').hidden = false; }
+  },
   tday(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); tpickSync(el.closest('.tpick')); },
   seg(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); if (SH && SH.type === 'bottle') updBottle(); },
   kind(el) { $$('#fKind .bigbtn').forEach(b => b.classList.toggle('on', b === el)); $('#fPoo').hidden = !['dirty', 'both'].includes(el.dataset.v); },
@@ -1169,7 +1184,19 @@ const ACT = {
     if ($('#fNewSave').checked) { const f = { id: uid(), t: 'food', name, cal, uses: 0 }; Store.save(f); fid = f.id; }
     SH.items.push({ food: fid, name, cal, qty: 1 }); $('#fNewName').value = ''; $('#fNewCal').value = ''; updFood();
   },
-  'food-del'(el) { const f = Store.recs.get(el.dataset.id); if (f && confirm(`Remove ${f.name} from saved foods?`)) Store.remove(f); },
+  'food-edit'(el) {
+    const f = el.dataset.id ? Store.recs.get(el.dataset.id) : { id: uid(), t: 'food', name: '', cal: '', uses: 0 };
+    openSheet(`<h2>${tileI('food', 'pop')} ${el.dataset.id ? 'Edit food' : 'Add a food'}</h2>
+      <div class="wcard"><div class="wc-h">Name</div><input id="feName" value="${esc(f.name)}" placeholder="e.g. Apple mango pouch" style="margin-bottom:12px">
+      <div class="wc-h">Calories per serving</div><input id="feCal" type="number" inputmode="numeric" value="${f.cal}" placeholder="e.g. 80" style="margin-bottom:14px"></div>
+      <div class="actions">${el.dataset.id ? `<button class="btn danger" data-act="food-del" data-id="${f.id}">Remove</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="food-save">Save</button></div>`, { food: f });
+  },
+  'food-save'() {
+    const f = SH.food, name = $('#feName').value.trim(), cal = parseFloat($('#feCal').value);
+    if (!name || isNaN(cal)) return toast('Enter a name and calories');
+    f.name = name; f.cal = cal; Store.save(f); closeSheet(); toast('Saved ✓');
+  },
+  'food-del'(el) { const f = Store.recs.get(el.dataset.id); if (f && confirm(`Remove ${f.name} from your foods?`)) { Store.remove(f); if (sheetOpen()) closeSheet(); } },
   'nurse-side'(el) {
     const side = el.dataset.v, now = Date.now(); let r = SH.rec;
     if (!r) { r = newEvent('nurse', { start: now, end: null, segs: [] }); SH.rec = r; }

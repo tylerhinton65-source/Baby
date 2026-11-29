@@ -705,3 +705,59 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 .dstats b{display:block;font-size:15px;font-weight:900;white-space:nowrap}
 .dstats span{display:block;font-size:11px;font-weight:700;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .daylog{min-height:240px}
+
+/* ======== v2.12 ======== */
+/* add-menu section titles: bigger + bolder */
+#sheetWrap .sheet.navy .field>label,.wc-h{font-size:15.5px;font-weight:900;letter-spacing:.01em;color:#dfe6ff;margin-bottom:8px}
+.wc-h{font-size:12.5px;letter-spacing:.08em;color:#6f7896}
+#sheetWrap .sheet.navy h2{font-size:26px}
+.lh{color:#9db0e0}
+/* pump: slate blue-gray instead of red */
+:root{--c-pump:#6a7fa8}
+.psum div{background:rgba(120,145,200,.14);border-color:rgba(150,175,230,.3)}
+/* Log tab: colored day tiles */
+.dstats div{border:0;color:#fff;box-shadow:0 8px 18px -10px var(--dc)}
+.dstats div:nth-child(1){--dc:#1f74dc;background:linear-gradient(160deg,#4a93f0,#1f5fc4)}
+.dstats div:nth-child(2){--dc:#2f9e48;background:linear-gradient(160deg,#4cbb63,#24813a)}
+.dstats div:nth-child(3){--dc:#7b5cff;background:linear-gradient(160deg,#9a80ff,#6343e0)}
+.dstats div:nth-child(4){--dc:#10183a;background:linear-gradient(160deg,#2e3d7a,#131c45)}
+.dstats span{color:rgba(255,255,255,.85)}
+/* card headers with icon tiles (Insights + Settings) */
+h3.ch{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:900;letter-spacing:.02em;text-transform:none;color:var(--ink);margin:0 0 12px}
+h3.ch .ti2{width:34px;height:34px;padding:7px;border-radius:11px;flex:none}
+h3.ch .cht{flex:1}
+.hbtn{font-size:13.5px;font-weight:900;padding:7px 12px;border-radius:99px;background:var(--accent);color:#fff;letter-spacing:0}
+/* today's schedule: navy card with sun/moon markers */
+.card.navyc{background:radial-gradient(70% 120% at 100% 0%,rgba(255,214,102,.16),transparent 60%),linear-gradient(160deg,#25306a,#121a44);border:0;color:#fff;box-shadow:0 14px 30px -14px rgba(16,24,58,.6)}
+.card.navyc h3.ch{color:#fff}
+.card.navyc .sched li{border-bottom-color:rgba(255,255,255,.12)}
+.card.navyc .sched .lbl{color:#fff} .card.navyc .sched .t{color:rgba(225,232,255,.8)}
+.card.navyc .note{color:rgba(214,224,255,.65)}
+.sched .sic{width:30px;height:30px;flex:none;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.1);color:#b9a6ff}
+.sched .sic .svi{width:18px;height:18px}
+.sched .sic.wake{color:#f3b815}
+.sched .done .sic{opacity:.55}
+.sched .now .sic{background:#fff;color:#6343e0;box-shadow:0 0 14px rgba(185,166,255,.7)}
+.sched .now .sic.wake{color:#e0a000}
+.sched .now .lbl{font-weight:900}
+/* Insights + Settings: stat tiles and segment controls */
+.card .stats{gap:8px}
+.card .stats .stat{background:var(--soft);border-radius:16px;padding:12px;border:1px solid var(--line)}
+:root[data-look="day"] .seg button.on{background:#10183a;color:#fff}
+:root[data-look="day"] #view>.seg{background:var(--card);border:1px solid var(--line);box-shadow:0 8px 20px -14px rgba(16,24,58,.45)}
+:root[data-look="day"] #view>.seg .svi{width:16px;height:16px;display:inline-block;vertical-align:-3px}
+/* Settings: foods list */
+.flist{display:flex;flex-direction:column;gap:6px}
+.frow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:14px;background:var(--soft);border:1px solid var(--line);color:var(--ink)}
+.frow .fic{width:30px;height:30px;flex:none;display:grid;place-items:center}
+.frow .fic .svi{width:26px;height:26px}
+.frow .fic.food{color:var(--c-food)}
+.frow .fn{flex:1;font-weight:800;font-size:14.5px;line-height:1.2}
+.frow .fc{font-size:13px;font-weight:800;color:var(--sub);white-space:nowrap}
+.frow .chev{font-size:20px;color:var(--sub)}
+/* oz / ml toggle */
+.wc-row{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+.wc-row .wc-h{margin:0}
+.useg{display:flex;background:#eef1f7;border-radius:99px;padding:3px}
+.useg button{padding:5px 14px;border-radius:99px;font-weight:900;font-size:13.5px;color:#5f6884}
+.useg button.on{background:#10183a;color:#fff}
