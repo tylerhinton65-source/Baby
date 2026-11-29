@@ -3,7 +3,7 @@
 :root{
   --font:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --red:#e43b2f; --blue:#1f74dc; --yellow:#f3b815; --green:#2f9e48; --gold:#ffd666; --purple:#6b4ce6;
-  --c-nurse:#ff5d8f; --c-bottle:#1f74dc; --c-food:#f39a15; --c-diaper:#2f9e48; --c-sleep:#7b5cff; --c-bath:#12aebf; --c-wake:#f3b815;
+  --c-nurse:#ff5d8f; --c-bottle:#1f74dc; --c-food:#f39a15; --c-diaper:#2f9e48; --c-sleep:#7b5cff; --c-bath:#12aebf; --c-wake:#f3b815; --c-pump:#e43b2f;
   --good:#2f9e48; --warn:#f08a1c; --bad:#e43b2f;
   --radius:20px;
   /* "simple" look (default): calm grays, UNO colors as accents. Light version: */
@@ -210,3 +210,28 @@ a{color:var(--accent)}
 #updBar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--gold);color:#4a2600;font-weight:800;font-size:14px;border-radius:16px;padding:8px 8px 8px 14px;margin-bottom:12px}
 #updBar[hidden]{display:none}
 #updBar .btn{background:#4a2600;color:#fff}
+
+/* ---- v1.5 home: one sleep box + last fed, quick-log dock above the tabs ---- */
+.latest.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.latest.two .lt{padding:12px 12px 13px}
+.latest.two .v{font-size:24px}
+body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 188px)}
+body.has-dock #toast{bottom:calc(env(safe-area-inset-bottom) + 176px)}
+#dock{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 66px);max-width:560px;margin:0 auto;padding:8px 10px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;z-index:9;background:var(--tabbar);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.qa.dk{font-size:13px;padding:9px 2px 9px;gap:2px;border-radius:16px}
+.qa.dk .oval{width:44px;height:30px;margin:1px 0 3px}
+.qa.dk .oval span{font-size:18px}
+:root:not([data-theme="fun"]) .qa.dk{padding:9px 2px 10px}
+:root:not([data-theme="fun"]) .qa.dk .oval{width:36px;height:36px}
+:root:not([data-theme="fun"]) .qa.dk .oval span{font-size:19px}
+/* switch between feed types at the top of a new feed */
+.fsw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:2px 0 14px}
+.fsw button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 2px 8px;border-radius:16px;font-weight:900;font-size:13px;background:var(--soft);color:var(--ink);border:2px solid transparent}
+.fsw button span{font-size:22px}
+.fsw button.on{background:var(--tc);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25);border-color:rgba(255,255,255,.85);box-shadow:0 3px 0 rgba(0,0,0,.22)}
+:root:not([data-theme="fun"]) .fsw button{border:1px solid var(--line)}
+:root:not([data-theme="fun"]) .fsw button.on{background:var(--card);color:var(--ink);text-shadow:none;border:2px solid var(--tc);box-shadow:inset 0 -4px 0 var(--tc)}
+/* whole-number jumps under the amount stepper */
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:8px;margin-top:10px}
+.presets button{min-height:44px;border-radius:14px;background:var(--soft);border:1px solid var(--line);font-weight:900;font-size:17px}
+.presets button:active{background:var(--accent);color:var(--accent-ink)}
