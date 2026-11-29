@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.7.0'; // keep in sync with version.json
+const APP_VERSION = '2.8.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -32,15 +32,25 @@ const LS = {
   set(k, v) { try { localStorage.setItem('bt_' + k, JSON.stringify(v)); } catch { } }
 };
 
+// Safari fix (same as idb-keyval's): poke indexedDB.databases() until IndexedDB answers.
+function idbWake() {
+  if (!indexedDB.databases || !/Safari/.test(navigator.userAgent) || /Chrome|Android/.test(navigator.userAgent)) return Promise.resolve();
+  let iv; return Promise.race([new Promise(res => { const poke = () => indexedDB.databases().finally(res); iv = setInterval(poke, 100); poke(); }), new Promise(res => setTimeout(res, 1500))]).finally(() => clearInterval(iv));
+}
 const Store = {
   recs: new Map(), idb: null,
   async init() {
     try {
-      this.idb = await new Promise((res, rej) => {
-        const r = indexedDB.open('baby-tracker', 1);
+      // iOS Safari bug: right after the app reloads (e.g. an update), indexedDB.open can hang forever,
+      // which left a blank screen. Wake IndexedDB up first, and give each open attempt a time limit.
+      await idbWake();
+      const open = () => new Promise((res, rej) => {
+        const r = indexedDB.open('baby-tracker', 1), to = setTimeout(() => rej(new Error('idb timeout')), 3000);
         r.onupgradeneeded = () => r.result.createObjectStore('recs', { keyPath: 'id' });
-        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+        r.onsuccess = () => { clearTimeout(to); res(r.result); }; r.onerror = () => { clearTimeout(to); rej(r.error); };
+        r.onblocked = () => { clearTimeout(to); rej(new Error('idb blocked')); };
       });
+      try { this.idb = await open(); } catch { await idbWake(); this.idb = await open(); }
       const all = await new Promise((res, rej) => { const q = this.idb.transaction('recs').objectStore('recs').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
       all.forEach(r => this.recs.set(r.id, r));
     } catch (e) {
@@ -245,6 +255,9 @@ const IC = {
   pump: [['f', 'M12 3c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z']],
   bath: [['f', 'M3 11.5h18v1.5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z'], ['s', 'M7 19l-1 2M17 19l1 2'], ['s', 'M6 11.5V6.5a2 2 0 0 1 4 0'], ['s', 'M14 7.5h.01M17 5.5h.01M16.5 9h.01']],
   wake: [['f', 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'], ['s', 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4']],
+  dwet: [['f', 'M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z']],
+  dpoo: [['f', 'M8.5 9.5c0-2 1.6-3.5 3.5-5 .3 1.4 1.5 2 2.6 2.6A2.6 2.6 0 0 1 15.5 9.5z'], ['f', 'M6.5 10.5h11a2.5 2.5 0 0 1 0 5h-11a2.5 2.5 0 0 1 0-5z'], ['f', 'M4.5 16.5h15a2.5 2.5 0 0 1 0 5h-15a2.5 2.5 0 0 1 0-5z']],
+  ddry: [['f', 'M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z'], ['f', 'M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z']],
   today: [['f', 'M4 11 12 4l8 7v8.5A1.5 1.5 0 0 1 18.5 21H15v-5.5H9V21H5.5A1.5 1.5 0 0 1 4 19.5z']],
   history: [['f', 'M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z'], ['s', 'M4 10h16'], ['s', 'M8.5 3v4M15.5 3v4']],
   insights: [['s', 'M6 20v-6M12 20V8M18 20V4']],
@@ -261,7 +274,7 @@ const iconName = t => t === 'feed' ? 'bottle' : t;
 // "ink" = deep tile with colored icon (lists); "pop" = solid color tile with white icon (things you tap to log)
 const tileI = (t, kind = 'ink', color) => `<span class="ti2 ${kind}" style="--tc:${color || (TYPES[t] || TYPES.bottle).color}">${svgI(iconName(t))}</span>`;
 const QUICK = ['nurse', 'bottle', 'food', 'pump', 'diaper', 'sleep', 'bath'];
-const FEEDS = ['nurse', 'bottle', 'food', 'pump'];
+const FEEDS = ['nurse', 'bottle', 'food'];
 // Row of feed types at the top of a new feed, so you can switch between them.
 const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t === cur ? 'on' : ''}" style="--tc:${TYPES[t].color}" data-act="feed-switch" data-type="${t}">${tileI(t, 'pop')}${TYPES[t].label}</button>`).join('')}</div>`;
 const icon = type => tileI(type, 'pop');
@@ -465,7 +478,7 @@ function describe(e, kid) {
     case 'food': { const c = calOf(e, kid); return `${(e.items || []).map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ') || 'Food'} · ${Math.round(c)} cal (≈${vol(ozEq(c, kid), kid)})`; }
     case 'diaper': { const k = { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[e.kind] || 'Diaper'; return [k, e.color, e.consistency, e.blowout ? 'blowout' : '', e.rash ? 'rash' : ''].filter(Boolean).join(' · '); }
     case 'sleep': return (e.night ? 'Night sleep' : 'Nap') + (e.end ? ' · ' + fmtDur(e.end - e.start) : ' · sleeping now') + (e.fought ? ' · fought it' : '');
-    case 'pump': return `${vol(+e.oz || 0, kid)} pumped${e.side ? ' · ' + { L: 'left', R: 'right', B: 'both sides' }[e.side] : ''}`;
+    case 'pump': return `${vol(+e.oz || 0, kid)} pumped${e.mins ? ' · ' + e.mins + ' min' : ''}${e.side ? ' · ' + { L: 'left', R: 'right', B: 'both sides' }[e.side] : ''}`;
     case 'bath': return 'Bath';
     case 'wake': return 'Up for the day';
   }
@@ -797,7 +810,7 @@ let SH = null; // current sheet state
 // state.menu = the picker sheet this one was opened from ('more' or 'pick'), so it gets a Back button.
 function openSheet(html, state) {
   SH = state || {}; const sh = $('.sheet'); sh.scrollTop = 0; sh.style.transform = '';
-  $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; sh.classList.toggle('navy', !!SH.dark); $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
+  $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; sh.classList.toggle('navy', !SH.light); $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
 }
 function closeSheet() { $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
 let UNDO = null;
@@ -806,7 +819,21 @@ function toast(msg, undo) {
   t.innerHTML = esc(msg) + (undo ? ' <button class="undo" data-act="undo">Undo</button>' : ''); t.hidden = false;
   clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; UNDO = null; }, undo ? 5000 : 2200);
 }
-const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><input type="datetime-local" id="${id}" value="${toInput(ms)}"></div>`;
+// Time: a row of day chips (Today, Yesterday, …) + an iOS time wheel. The hidden input holds the value.
+const hhmm = ms => toInput(ms).slice(11, 16);
+function tpickInner(id, ms) {
+  const d0 = sod(Date.now()), rd = sod(ms), days = [];
+  for (let i = 0; i < 7; i++) days.push(addDays(d0, -i));
+  if (!days.includes(rd)) days.push(rd);
+  const lbl = d => d === d0 ? 'Today' : d === addDays(d0, -1) ? 'Yesterday' : d > d0 ? 'Tomorrow' : new Date(d).toLocaleDateString([], { weekday: 'short' }) + ' ' + new Date(d).getDate();
+  return `<div class="tdays">${days.map(d => `<button type="button" class="${d === rd ? 'on' : ''}" data-act="tday" data-d="${d}">${lbl(d)}</button>`).join('')}</div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
+}
+const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><div class="tpick" data-for="${id}">${tpickInner(id, ms)}</div><input type="hidden" id="${id}" value="${toInput(ms)}"></div>`;
+function tpickSync(box) {
+  const day = +$('.tdays .on', box).dataset.d, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
+  const d = new Date(day); d.setHours(h || 0, m || 0, 0, 0); $('#' + box.dataset.for).value = toInput(d.getTime());
+}
+function setTime(id, ms) { const box = $(`.tpick[data-for="${id}"]`); $('#' + id).value = toInput(ms); if (box) box.innerHTML = tpickInner(id, ms); }
 const noteField = v => `<div class="field"><label>Note</label><textarea id="fNote" placeholder="Optional">${esc(v || '')}</textarea></div>`;
 const actions = (rec, saveLabel = 'Save') => `<div class="actions">${rec && rec.updated ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet">${saveLabel}</button></div>`;
 const title = (type, editing) => `<h2>${icon(type)} ${editing ? 'Edit ' : ''}${TYPES[type].label}</h2>`;
@@ -842,10 +869,11 @@ function topMeals(kid) {
 }
 // Amount: ± buttons in tenths of an oz (5 ml steps for ml), plus whole-number jumps.
 function amountField(oz) {
-  const kid = curKid(), ml = useMl(kid), st = ml ? 5 : 0.1, pre = ml ? [60, 90, 120, 150, 180] : [2, 4, 5, 6, 7, 8];
-  return `<div class="field"><label>Amount (${unitName(kid)})</label><div class="stepper"><button data-act="oz" data-d="-${st}" aria-label="Less">−</button><input id="fOz" type="number" inputmode="decimal" step="${st}" min="0" value="${toUnit(oz, kid)}"><button data-act="oz" data-d="${st}" aria-label="More">+</button></div>
-    <div class="presets">${pre.map(v => `<button data-act="oz-set" data-v="${v}">${v}</button>`).join('')}</div></div>`;
+  const kid = curKid(), st = useMl(kid) ? 5 : 0.1;
+  return `<div class="field"><label>Amount (${unitName(kid)})</label><div class="stepper"><button data-act="oz" data-d="-${st}" aria-label="Less">−</button><input id="fOz" type="text" inputmode="decimal" value="${fmtAmt(toUnit(oz, kid))}"><button data-act="oz" data-d="${st}" aria-label="More">+</button></div></div>`;
 }
+// oz always shows one decimal (4.0); ml stays whole
+const fmtAmt = v => useMl(curKid()) ? String(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1);
 const milkName = m => m === 'breast' ? 'Breast milk' : m === 'mixed' ? 'Mixed' : 'Formula';
 
 // Vertical list of everything you can log, each row with a hint about the last one.
@@ -890,7 +918,7 @@ const SHEETS = {
     const colors = ['yellow', 'green', 'brown', 'orange', 'black', 'red', 'white/gray'];
     const cons = ['runny', 'seedy', 'soft', 'formed', 'hard'];
     openSheet(`${title('diaper', !!rec)}${timeField('fTime', r.start)}
-      <div class="field"><div class="bigbtns" id="fKind">${[['wet', '💧', 'Wet'], ['dirty', '💩', 'Dirty'], ['both', '💧💩', 'Both'], ['dry', '✨', 'Dry']].map(([k, e, l]) => `<button class="bigbtn ${r.kind === k ? 'on' : ''}" data-act="kind" data-v="${k}"><span class="e">${e}</span>${l}</button>`).join('')}</div></div>
+      <div class="field"><div class="bigbtns dk4" id="fKind">${[['wet', ['dwet'], '#1f74dc', 'Wet'], ['dirty', ['dpoo'], '#a0662b', 'Dirty'], ['both', ['dwet', 'dpoo'], '#2f9e48', 'Both'], ['dry', ['ddry'], '#8a93a8', 'Dry']].map(([k, ics, c, l]) => `<button class="bigbtn ${r.kind === k ? 'on' : ''}" style="--tc:${c}" data-act="kind" data-v="${k}"><span class="ti2 pop" style="--tc:${c}">${ics.map(i => svgI(i)).join('')}</span>${l}</button>`).join('')}</div></div>
       <div id="fPoo" ${r.kind === 'dirty' || r.kind === 'both' ? '' : 'hidden'}>
         <div class="field"><label>Color</label><div class="chips" id="fColor">${colors.map(c => `<button class="chip ${r.color === c ? 'on' : ''}" data-act="pick" data-v="${c}">${c}</button>`).join('')}</div>
           <p class="note" style="margin:6px 0 0">Red, black (after the newborn days) or white/gray poop is worth a call to your pediatrician.</p></div>
@@ -922,7 +950,11 @@ const SHEETS = {
   pump(rec) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'pump');
     const r = rec || newEvent('pump', { oz: last ? last.oz : 4, side: last ? last.side : 'B' });
-    openSheet(`${rec ? title('pump', true) : feedSwitch('pump')}${timeField('fTime', r.start)}${amountField(r.oz)}
+    const kid = curKid(), d0 = sod(Date.now()), today = evs(kid.id).filter(e => e.type === 'pump' && e.start >= d0 && e.id !== r.id);
+    const tOz = today.reduce((a, e) => a + (+e.oz || 0), 0);
+    const sum = rec ? '' : `<div class="psum"><div><b>${vol(tOz, kid)}</b><small>pumped today</small></div><div><b>${today.length}</b><small>session${today.length === 1 ? '' : 's'}</small></div><div><b>${last ? ago(last.start).replace(' ago', '') : '—'}</b><small>${last ? 'since last' : 'no pumps yet'}</small></div></div>`;
+    openSheet(`${title('pump', !!rec)}<p class="small muted" style="margin:-8px 0 12px">Tracked on its own. Pumping doesn't count as a feed.</p>${sum}${timeField('fTime', r.start)}${amountField(r.oz)}
+      <div class="field"><label>Minutes (optional)</label><input id="fMin" type="number" inputmode="numeric" placeholder="e.g. 15" value="${r.mins || ''}"></div>
       <div class="field"><label>Side</label><div class="seg" id="fSide">${[['L', 'Left'], ['R', 'Right'], ['B', 'Both']].map(([k, l]) => `<button class="${(r.side || 'B') === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
       ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'pump' });
   },
@@ -997,7 +1029,7 @@ function saveSheet() {
   if ($('#fNote')) { const n = $('#fNote').value.trim(); if (n) r.note = n; else delete r.note; }
   switch (st.type) {
     case 'bottle': r.oz = fromUnit(parseFloat($('#fOz').value) || 0, curKid()); r.milk = $('#fMilk .on').dataset.v; break;
-    case 'pump': r.oz = fromUnit(parseFloat($('#fOz').value) || 0, curKid()); r.side = $('#fSide .on').dataset.v; break;
+    case 'pump': r.oz = fromUnit(parseFloat($('#fOz').value) || 0, curKid()); r.side = $('#fSide .on').dataset.v; { const mn = parseInt($('#fMin').value); mn > 0 ? r.mins = mn : delete r.mins; } break;
     case 'food': if (!st.items.length) return toast('Add at least one food'); r.items = st.items;
       st.items.forEach(i => { const f = Store.recs.get(i.food); if (f && !r.updated) { f.uses = (f.uses || 0) + 1; Store.save(f); } }); break;
     case 'diaper': r.kind = $('#fKind .on').dataset.v;
@@ -1069,8 +1101,9 @@ const ACT = {
   'save-sheet'() { saveSheet(); },
   'del-rec'() { if (!confirm('Delete this entry?')) return; const r = Store.recs.get(SH.rec.id); if (r) Store.remove(r); closeSheet(); toast('Deleted'); },
   'end-sleep'(el) { const r = Store.recs.get(el.dataset.id); if (!r) return; r.end = Date.now(); Store.save(r); toast(`Slept ${fmtDur(r.end - r.start)}`); },
-  oz(el) { const i = $('#fOz'); i.value = Math.max(0, round1((parseFloat(i.value) || 0) + parseFloat(el.dataset.d))); updBottle(); },
+  oz(el) { const i = $('#fOz'); i.value = fmtAmt(Math.max(0, round1((parseFloat(i.value) || 0) + parseFloat(el.dataset.d)))); updBottle(); },
   'oz-set'(el) { $('#fOz').value = el.dataset.v; updBottle(); },
+  tday(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); tpickSync(el.closest('.tpick')); },
   seg(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); if (SH && SH.type === 'bottle') updBottle(); },
   kind(el) { $$('#fKind .bigbtn').forEach(b => b.classList.toggle('on', b === el)); $('#fPoo').hidden = !['dirty', 'both'].includes(el.dataset.v); },
   pick(el) { const on = el.classList.contains('on'); $$('.chip', el.parentNode).forEach(b => b.classList.remove('on')); if (!on) el.classList.add('on'); },
@@ -1078,7 +1111,7 @@ const ACT = {
     if (!$('#fMode')) return;
     SH.mode = el.dataset.v; $$('#fMode button').forEach(b => b.classList.toggle('on', b.dataset.v === el.dataset.v));
     const past = el.dataset.v === 'past'; $('#fStartWrap').hidden = !past; $('#fEndWrap').hidden = !past;
-    if (past) { const b = baseNow(); $('#fTime').value = toInput(b - H); $('#fEnd').value = toInput(b); }
+    if (past) { const b = baseNow(); setTime('fTime', b - H); setTime('fEnd', b); }
     $('#fSleepSave').textContent = past ? 'Save' : 'Start sleep';
   },
   'food-tap'(el) { const f = Store.recs.get(el.dataset.id); const it = SH.items.find(i => i.food === f.id); if (it) it.qty++; else SH.items.push({ food: f.id, name: f.name, cal: f.cal, qty: 1 }); updFood(); },
@@ -1112,7 +1145,7 @@ const ACT = {
   theme(el) { LS.set('look', el.dataset.v); render(); },
   'kid-menu'() {
     const ks = kids(); if (ks.length < 2) return;
-    openSheet(`<h2>Switch child</h2><div class="list">${ks.map(k => `<button class="item" data-act="kid-pick" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)}</span></div>${k.id === S.kid ? '<div class="tm">✓</div>' : ''}</button>`).join('')}</div>`, {});
+    openSheet(`<h2>Switch child</h2><div class="list">${ks.map(k => `<button class="item" data-act="kid-pick" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)}</span></div>${k.id === S.kid ? '<div class="tm">✓</div>' : ''}</button>`).join('')}</div>`, { light: 1 });
   },
   'kid-pick'(el) { S.kid = el.dataset.id; LS.set('kid', S.kid); closeSheet(); },
   'kid-edit'(el) {
@@ -1125,7 +1158,7 @@ const ACT = {
       <div class="field"><label>Bottle amounts in</label><div class="seg" id="kUnit"><button class="${k.unit !== 'ml' ? 'on' : ''}" data-act="seg" data-v="oz">Ounces (oz)</button><button class="${k.unit === 'ml' ? 'on' : ''}" data-act="seg" data-v="ml">Milliliters (ml)</button></div></div>
       <div class="row"><div class="field" style="flex:1"><label>Breast milk cal/oz</label><input id="kCalB" type="number" inputmode="decimal" value="${(k.cal || {}).breast || 20}"></div><div class="field" style="flex:1"><label>Formula cal/oz</label><input id="kCalF" type="number" inputmode="decimal" value="${(k.cal || {}).formula || 20}"></div></div>
       <p class="note">Standard formula and breast milk are about 20 cal/oz. Check your formula can; some are 22–24. Food converts to a milk amount using the breast milk number. (1 oz ≈ 30 ml)</p>
-      <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="kid-save">Save</button></div>`, { kid: k });
+      <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="kid-save">Save</button></div>`, { kid: k, light: 1 });
   },
   'kid-save'() {
     const k = SH.kid; k.name = $('#kName').value.trim(); k.birth = $('#kBirth').value;
@@ -1156,7 +1189,7 @@ const ACT = {
         <div class="field"><label>Family email</label><input id="sEmail" type="email" value="${esc((c.session && c.session.email) || c.email || '')}" autocapitalize="off"></div>
         <div class="field"><label>Family password</label><input id="sPw" type="password"></div>
       </div>
-      <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="sync-connect">Connect</button></div>`, {});
+      <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="sync-connect">Connect</button></div>`, { light: 1 });
   },
   'sync-mode'(el) { $$('#sMode button').forEach(b => b.classList.toggle('on', b === el)); $('#sGh').hidden = el.dataset.v !== 'github'; $('#sSb').hidden = el.dataset.v === 'github'; },
   async 'sync-connect'(el) {
@@ -1193,6 +1226,7 @@ const ACT = {
   },
 };
 const CHANGE = {
+  ttime(el) { tpickSync(el.closest('.tpick')); },
   'set-by'(el) { Sync.cfg.by = el.value.trim(); Sync.saveCfg(); },
   import(el) {
     const f = el.files[0]; if (!f) return;
@@ -1209,7 +1243,7 @@ document.addEventListener('click', e => {
   const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el, e); }
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el); });
-document.addEventListener('input', e => { if (e.target.id === 'fOz') updBottle(); });
+document.addEventListener('input', e => { if (e.target.id === 'fOz') updBottle(); if (e.target.classList.contains('ttime')) tpickSync(e.target.closest('.tpick')); });
 
 // Drag the sheet down (from its top, or anywhere when scrolled to the top) to close it.
 (function sheetSwipe() {
@@ -1320,9 +1354,16 @@ function renderSyncDot() {
 
 /* ---------------- updates ---------------- */
 async function latestVersion() { try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); return r.ok ? (await r.json()).version : null; } catch { return null; } }
+// Let the new service worker finish installing BEFORE reloading (reloading mid-swap could hang on a white page).
 async function forceUpdate() {
-  try { if (self.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { }
-  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch { }
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await reg.update();
+      const sw = reg.installing || reg.waiting;
+      if (sw) await Promise.race([new Promise(res => { if (sw.state === 'activated') return res(); sw.addEventListener('statechange', () => sw.state === 'activated' && res()); }), new Promise(res => setTimeout(res, 5000))]);
+    }
+  } catch { }
   location.replace(location.pathname + '?u=' + Date.now());
 }
 async function autoUpdateCheck() {
@@ -1334,7 +1375,7 @@ async function autoUpdateCheck() {
 (async function start() {
   await Store.init();
   $$('.tic').forEach(el => el.innerHTML = svgI(el.dataset.ic, true));
-  render();
+  render(); window.__booted = true;
   setInterval(tick, 1000);
   setInterval(() => { if (!sheetOpen() && document.visibilityState === 'visible') render(); }, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') Sync.run(); }, 20000);

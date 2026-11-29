@@ -555,3 +555,57 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 .w-sleep:not(.asleep),:root[data-look="day"] .w-sleep:not(.asleep){background:radial-gradient(75% 85% at 100% 0%,rgba(255,206,70,.55),transparent 62%),radial-gradient(60% 60% at 0% 100%,rgba(255,226,140,.22),transparent 70%),linear-gradient(150deg,#fffdf4,#f1ead2 55%,#e3e6f2)}
 :root[data-theme="fun"] .w-sleep:not(.asleep),:root[data-theme="dark"]:not([data-look="day"]) .w-sleep:not(.asleep){background:radial-gradient(75% 85% at 100% 0%,rgba(255,206,70,.45),transparent 62%),linear-gradient(150deg,rgba(221,210,255,.38),rgba(170,145,255,.2))}
 .w-sleep:not(.asleep) .deco{opacity:1;width:30px;height:30px;filter:drop-shadow(0 0 10px rgba(243,184,21,.75))}
+
+/* ======== v2.8: every log sheet is navy; tap-choices are light-gray tiles like the log menu ======== */
+.sheet.navy{--ink:#fff;--sub:rgba(214,224,255,.68);--line:rgba(255,255,255,.14);--soft:rgba(255,255,255,.08);--field:rgba(255,255,255,.07);--card:rgba(255,255,255,.06);--accent:#4a72f5;--accent-ink:#fff;--tile:#e9edf4;--tile-ink:#141b33;--tile-sub:#5a6482;color-scheme:dark}
+#sheetWrap .sheet.navy h2{color:#fff}
+#sheetWrap .sheet.navy .field>label{color:var(--sub)}
+#sheetWrap .sheet.navy input,#sheetWrap .sheet.navy textarea{background:var(--field);border:1.5px solid var(--line);color:#fff}
+#sheetWrap .sheet.navy input::placeholder,#sheetWrap .sheet.navy textarea::placeholder{color:rgba(214,224,255,.4)}
+#sheetWrap .sheet.navy input:focus,#sheetWrap .sheet.navy textarea:focus{border-color:#7f9cff}
+#sheetWrap .sheet.navy input[type=checkbox]{background:rgba(255,255,255,.1)}
+#sheetWrap .sheet.navy .seg{background:rgba(255,255,255,.07)}
+#sheetWrap .sheet.navy .seg button{color:var(--sub)}
+#sheetWrap .sheet.navy .seg button.on{background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(74,114,245,.4)}
+#sheetWrap .sheet.navy .chip{background:rgba(255,255,255,.08);border:1.5px solid var(--line);color:#fff}
+#sheetWrap .sheet.navy .chip.on{background:var(--accent);border-color:var(--accent)}
+#sheetWrap .sheet.navy .btn{background:var(--accent);color:#fff;box-shadow:0 6px 18px -6px rgba(74,114,245,.7)}
+#sheetWrap .sheet.navy .btn.ghost{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
+#sheetWrap .sheet.navy .btn.danger{background:transparent;color:#ff8a80;border-color:#ff8a80;box-shadow:none}
+#sheetWrap .sheet.navy .stepper button{background:rgba(255,255,255,.1);border:1.5px solid var(--line);color:#fff}
+#sheetWrap .sheet.navy .card{background:rgba(255,255,255,.06);border-color:var(--line);color:#fff;box-shadow:none}
+#sheetWrap .sheet.navy .muted,#sheetWrap .sheet.navy .note{color:var(--sub)}
+#sheetWrap .sheet.navy hr{border-color:var(--line)}
+/* light-gray choice tiles */
+#sheetWrap .sheet.navy .fsw button,#sheetWrap .sheet.navy .qp,#sheetWrap .sheet.navy .bigbtn,#sheetWrap .sheet.navy .side{background:var(--tile);color:var(--tile-ink);border:1.5px solid #d5dbe7;text-shadow:none;box-shadow:none}
+#sheetWrap .sheet.navy .qp b{color:var(--tile-ink)} #sheetWrap .sheet.navy .qp span,#sheetWrap .sheet.navy .side small{color:var(--tile-sub)}
+#sheetWrap .sheet.navy .qp{background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 14%,var(--tile)),var(--tile) 70%);border-color:color-mix(in srgb,var(--tc) 45%,#d5dbe7)}
+#sheetWrap .sheet.navy .fsw button.on,#sheetWrap .sheet.navy .bigbtn.on{background:#fff;color:var(--tile-ink);border-color:var(--tc,var(--accent));box-shadow:0 0 0 2px var(--tc,var(--accent)),0 0 20px color-mix(in srgb,var(--tc,var(--accent)) 45%,transparent)}
+#sheetWrap .sheet.navy .side.on{background:#fff;border-color:var(--c-nurse);box-shadow:0 0 20px color-mix(in srgb,var(--c-nurse) 45%,transparent)}
+#sheetWrap .sheet.navy .lrow small{color:var(--tile-sub)}
+/* diaper kinds: 4 across with pop icon tiles */
+.bigbtns.dk4{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.bigbtns.dk4 .bigbtn{padding:10px 2px 9px;gap:6px;font-size:14px}
+.bigbtns.dk4 .ti2{width:44px;height:44px;padding:9px;display:flex;align-items:center;justify-content:center;gap:0}
+.bigbtns.dk4 .ti2 .svi{width:24px;height:24px;flex:none}
+.bigbtns.dk4 .ti2 .svi+.svi{margin-left:-7px}
+.bigbtns.dk4 .ti2:has(.svi+.svi) .svi{width:19px;height:19px}
+/* quick time picker: day chips + time wheel */
+.tpick{display:flex;flex-direction:column;gap:8px}
+.tdays{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:2px 18px;scroll-snap-type:x proximity}
+.tdays::-webkit-scrollbar{display:none}
+.tdays button{flex:none;padding:8px 13px;border-radius:99px;font-weight:800;font-size:14px;background:var(--soft);border:1.5px solid var(--line);color:var(--ink);scroll-snap-align:start;white-space:nowrap}
+.tdays button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.ttime{text-align:center;font-size:22px;font-weight:900;line-height:26px}
+.ttime::-webkit-date-and-time-value{text-align:center}
+/* pump summary */
+.psum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.psum div{background:rgba(228,59,47,.14);border:1px solid rgba(255,120,110,.3);border-radius:16px;padding:10px 8px;text-align:center}
+.psum b{display:block;font-size:18px;font-weight:900;white-space:nowrap}
+.psum small{display:block;font-size:11.5px;font-weight:700;color:var(--sub)}
+/* Log (+) button: blue glow instead of purple */
+#tabs .addb i{background:radial-gradient(80% 80% at 30% 20%,#8fb4ff,transparent 70%),linear-gradient(150deg,#4f86ff,#1c4fd0);box-shadow:0 0 0 1px rgba(255,255,255,.25) inset,0 6px 18px rgba(30,90,230,.55),0 0 26px rgba(70,140,255,.5)}
+.fsw{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fsw button.on .ti2.pop{background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 82%,#fff),var(--tc))}
+.tdays{scroll-snap-type:none}
+#sheetWrap .sheet.navy input[type=number]::-webkit-inner-spin-button,#sheetWrap .sheet.navy input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
