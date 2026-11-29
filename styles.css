@@ -790,3 +790,22 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .tc-grid button[disabled]{color:#c3c9d6}
 .tc-grid button.today{box-shadow:inset 0 0 0 2px #4a72f5}
 .tc-grid button.sel{background:#10183a;color:#fff}
+
+/* ======== v2.15 ======== */
+/* Log tab: real Add button */
+.addday{font-size:14.5px;font-weight:900;padding:8px 16px;border-radius:99px;color:#fff;background:linear-gradient(160deg,#5b8cff,#2c55d6);box-shadow:0 6px 16px -6px rgba(44,85,214,.7)}
+.addday:active{transform:scale(.96)}
+/* 3am mode: dark, dim, warm — easy on the eyes during night feeds */
+:root[data-look="night"]{--bg:#0e0a08;--card:#1b1512;--ink:#f1e2cf;--sub:#a8927c;--line:#33281f;--soft:#261d17;--field:#221a15;--accent:#b5673a;--accent-ink:#fff;--sheet:#17110e;--tabbar:rgba(18,13,10,.97);--glow:none;color-scheme:dark}
+:root[data-look="night"] body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;background:rgba(60,25,0,.28);mix-blend-mode:multiply}
+:root[data-look="night"] body::before{background:#0e0a08}
+:root[data-look="night"] #tabs{border-top:1px solid #2a2019}
+:root[data-look="night"] #tabs button.on,:root[data-look="night"] #tabs button.on .tic{color:#f1e2cf}
+:root[data-look="night"] .w,:root[data-look="night"] .dstats div,:root[data-look="night"] .ti2.pop,:root[data-look="night"] .qp,:root[data-look="night"] .pch .svi{filter:saturate(.55) brightness(.78)}
+:root[data-look="night"] .w-sleep:not(.asleep){background:linear-gradient(150deg,#3a2c1e,#241a12);color:#f1e2cf}
+:root[data-look="night"] .w-recent,:root[data-look="night"] .card:not(.navyc),:root[data-look="night"] .dpick{background:#1b1512;border-color:#33281f;color:#f1e2cf}
+:root[data-look="night"] .sheet.navy,:root[data-look="night"] .sheet.navy .sheet-head{background:#17110e}
+:root[data-look="night"] .sheet.navy{--tile:#cdbfae;--accent:#b5673a}
+:root[data-look="night"] .wcard,:root[data-look="night"] .tcal{background:#d8cbbb}
+:root[data-look="night"] #tabs .addb i,:root[data-look="night"] .addday,:root[data-look="night"] #sheetWrap .sheet.navy .btn:not(.ghost):not(.danger){background:#b5673a;box-shadow:none}
+:root[data-look="night"] .seg button.on{background:#b5673a;color:#fff}

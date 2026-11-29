@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.14.0'; // keep in sync with version.json
+const APP_VERSION = '2.15.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -727,7 +727,7 @@ function historyView(kid) {
     <div><b>${t.naps}</b><span>naps · ${fmtDur(t.napMs)}</span></div>
     <div><b>${fmtDur(t.nightMs)}</b><span>night</span></div>
   </div>
-  <section class="recent w-recent daylog"><div class="sec-h"><h3>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</h3><button class="lnkbtn" data-act="add-past">+ Add</button></div>
+  <section class="recent w-recent daylog"><div class="sec-h"><h3>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</h3><button class="addday" data-act="add-past">+ Add</button></div>
     <div class="tl" data-swipe="1">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day. Tap + Add.</p>'}</div>
     ${list.length ? '<p class="swipehint">Tap to edit · swipe right to log again · left to delete</p>' : ''}</section>
   ${d0 !== today ? '<button class="btn ghost block sm" data-act="day-today" style="margin-top:4px">Jump to today</button>' : ''}`;
@@ -839,11 +839,12 @@ function settingsView(kid) {
   <div class="card">${hd('sync', 'var(--c-bottle)', 'Sync between phones')}${syncBody}</div>
   <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
-    <div class="field"><label>Look</label><div class="seg">${[['day', 'Day'], ['simple', 'Simple'], ['fun', 'Purple']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Look</label><div class="seg">${[['day', '☀️ Day'], ['night', '🌙 3am mode']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
     ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
   <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
+  <div class="card">${hd('history', '#e43b2f', 'Start fresh')}<p class="small muted" style="margin:-4px 0 10px">Deletes every logged feed, diaper, sleep, pump and bath for all kids, on both phones once synced. Kids and foods stay.</p><button class="btn danger block" data-act="wipe-logs">Clear all logs</button></div>
   <div class="card">${hd('settings', '#2c4a9e', 'App version')}<div class="row between"><span class="small">Baby Tracker <b>v${APP_VERSION}</b></span><button class="btn sm" data-act="check-update">Check for updates</button></div></div>`;
 }
 
@@ -1221,6 +1222,14 @@ const ACT = {
       <div class="wc-h">Calories per serving</div><input id="feCal" type="number" inputmode="numeric" value="${f.cal}" placeholder="e.g. 80" style="margin-bottom:14px"></div>
       <div class="actions">${el.dataset.id ? `<button class="btn danger" data-act="food-del" data-id="${f.id}">Remove</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="food-save">Save</button></div>`, { food: f });
   },
+  'wipe-logs'() {
+    const ev = [...Store.recs.values()].filter(r => r.t === 'event' && !r.deleted);
+    if (!ev.length) return toast('No logs to clear');
+    if (!confirm(`Delete all ${ev.length} logged entries? This can't be undone.`)) return;
+    if (!confirm('Are you sure? Everything logged will be gone on both phones.')) return;
+    const now = Date.now(); ev.forEach(r => { r.deleted = true; r.updated = now; Sync.queue.add(r.id); });
+    Store.persist(ev); Sync.saveQ(); invalidate(); Sync.soon(); render(); toast(`Cleared ${ev.length} entries`);
+  },
   'food-save'() {
     const f = SH.food, name = $('#feName').value.trim(), cal = parseFloat($('#feCal').value);
     if (!name || isNaN(cal)) return toast('Enter a name and calories');
@@ -1441,13 +1450,13 @@ function tick() {
 // "day" = light lavender with the purple tab bar (default from v2.2).
 function themePref() {
   if (!LS.get('lookV22')) { LS.set('lookV22', 1); LS.set('look', 'day'); }
-  const l = LS.get('look', 'day'); return ['fun', 'simple', 'day'].includes(l) ? l : 'day';
+  const l = LS.get('look', 'day'); return ['day', 'night'].includes(l) ? l : 'day';
 }
 function applyTheme() {
   const t = themePref(), dark = matchMedia('(prefers-color-scheme: dark)').matches;
-  const th = t === 'fun' ? 'fun' : t === 'day' ? 'light' : dark ? 'dark' : 'light';
+  const th = t === 'night' ? 'dark' : 'light';
   document.documentElement.dataset.theme = th; document.documentElement.dataset.look = t;
-  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', (t === 'day' ? '#1c1446' : { fun: '#1c1446', dark: '#14161b', light: '#f3f4f6' }[th])));
+  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', (t === 'night' ? '#0e0a08' : '#1c1446')));
 }
 function renderSyncDot() {
   const el = $('#syncDot'); if (!el) return;
