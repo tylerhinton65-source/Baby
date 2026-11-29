@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.9.0'; // keep in sync with version.json
+const APP_VERSION = '2.0.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -233,11 +233,38 @@ const TYPES = {
   bath: { icon: '🛁', label: 'Bath', color: 'var(--c-bath)' },
   wake: { icon: '☀️', label: 'Woke up', color: 'var(--c-wake)' },
 };
+
+/* ---------------- icons (drawn in code, recolorable via CSS color) ----------------
+   Log icons are solid shapes (no cutouts); tab icons are rounded outlines. */
+const IC = {
+  bottle: [['f', 'M9.8 5.4V3.9C9.8 2.8 10.8 2 12 2s2.2.8 2.2 1.9v1.5z'], ['f', 'M6.5 6.3h11v2.4h-11z'], ['f', 'M7.2 9.6h9.6v9.4a3 3 0 0 1-3 3H10.2a3 3 0 0 1-3-3z']],
+  nurse: [['f', 'M12 20.5s-7.5-4.6-7.5-10.4A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.7c0 5.8-7.5 10.4-7.5 10.4z']],
+  food: [['f', 'M3 11.5h18a9 8 0 0 1-18 0z'], ['s', 'M9 21h6'], ['s', 'M13.5 11.5 18.5 4']],
+  diaper: [['f', 'M3 5.5h18v4.2c-2.6.2-4.4 2.1-4.9 4.7l-.6 3.4a1.4 1.4 0 0 1-1.4 1.2H9.9a1.4 1.4 0 0 1-1.4-1.2l-.6-3.4C7.4 11.8 5.6 9.9 3 9.7z']],
+  sleep: [['f', 'M19.5 14.8A7.8 7.8 0 1 1 9.2 4.5a6.2 6.2 0 0 0 10.3 10.3z'], ['s', 'M15 3h4l-4 4h4']],
+  pump: [['f', 'M12 3c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z']],
+  bath: [['f', 'M3 11.5h18v1.5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z'], ['s', 'M7 19l-1 2M17 19l1 2'], ['s', 'M6 11.5V6.5a2 2 0 0 1 4 0'], ['s', 'M14 7.5h.01M17 5.5h.01M16.5 9h.01']],
+  wake: [['f', 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'], ['s', 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4']],
+  today: [['f', 'M4 11 12 4l8 7v8.5A1.5 1.5 0 0 1 18.5 21H15v-5.5H9V21H5.5A1.5 1.5 0 0 1 4 19.5z']],
+  history: [['f', 'M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5z'], ['s', 'M4 10h16'], ['s', 'M8.5 3v4M15.5 3v4']],
+  insights: [['s', 'M6 20v-6M12 20V8M18 20V4']],
+  settings: [['s', 'M4 7h9M19 7h1M4 17h3M13 17h7'], ['f', 'M16 4.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM10 14.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z']],
+};
+// solid: filled shapes; line: everything as a rounded outline (tab bar)
+function svgI(name, line) {
+  const parts = IC[name] || IC.wake;
+  return `<svg class="svi" viewBox="0 0 24 24" aria-hidden="true">${parts.map(([k, d]) => line || k === 's'
+    ? `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${line ? 2 : 2.4}" stroke-linecap="round" stroke-linejoin="round"/>`
+    : `<path d="${d}" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>`).join('')}</svg>`;
+}
+const iconName = t => t === 'feed' ? 'bottle' : t;
+// "ink" = deep tile with colored icon (lists); "pop" = solid color tile with white icon (things you tap to log)
+const tileI = (t, kind = 'ink', color) => `<span class="ti2 ${kind}" style="--tc:${color || (TYPES[t] || TYPES.bottle).color}">${svgI(iconName(t))}</span>`;
 const QUICK = ['nurse', 'bottle', 'food', 'pump', 'diaper', 'sleep', 'bath'];
 const FEEDS = ['nurse', 'bottle', 'food', 'pump'];
 // Row of feed types at the top of a new feed, so you can switch between them.
-const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t === cur ? 'on' : ''}" style="--tc:${TYPES[t].color}" data-act="feed-switch" data-type="${t}"><span>${TYPES[t].icon}</span>${TYPES[t].label}</button>`).join('')}</div>`;
-const icon = type => `<span class="ic" style="--tc:${TYPES[type].color}">${TYPES[type].icon}</span>`;
+const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t === cur ? 'on' : ''}" style="--tc:${TYPES[t].color}" data-act="feed-switch" data-type="${t}">${tileI(t, 'pop')}${TYPES[t].label}</button>`).join('')}</div>`;
+const icon = type => tileI(type, 'ink');
 const tile = (type, sub, extra = '') => `<button class="qa" style="--tc:${TYPES[type].color}" data-act="add" data-type="${type}" ${extra}><span class="oval"><span>${TYPES[type].icon}</span></span>${TYPES[type].label}<small>${sub || '&nbsp;'}</small></button>`;
 
 let _ev = null;
@@ -446,7 +473,7 @@ function describe(e, kid) {
 }
 const evTime = e => e.type === 'sleep' && e.end ? `${fmtTime(e.start)}–${fmtTime(e.end)}` : fmtTime(e.start);
 function itemHtml(e, kid) {
-  return `<button class="item" data-act="edit" data-id="${e.id}">${icon(e.type)}<div class="tx"><b>${TYPES[e.type].label}</b><span>${esc(describe(e, kid))}${e.note ? ' · ' + esc(e.note) : ''}</span></div><div class="tm">${evTime(e)}${e.by ? `<br><span class="tiny">${esc(e.by)}</span>` : ''}</div></button>`;
+  return `<button class="item" data-act="edit" data-id="${e.id}">${icon(e.type)}<div class="tx"><b>${TYPES[e.type].label}</b><span>${esc(describe(e, kid))}${e.note ? ' · ' + esc(e.note) : ''}</span></div><div class="tm">${evTime(e)}${e.by ? `<span class="by" title="${esc(e.by)}">${esc(e.by.trim()[0] || '').toUpperCase()}</span>` : ''}</div></button>`;
 }
 
 /* ---------------- views ---------------- */
@@ -476,9 +503,9 @@ function welcomeView() {
 function sleepWidget(kid, p) {
   const sl = sleepsOf(kid), running = sl.find(e => !e.end), list = evs(kid.id);
   if (running) {
-    return `<div class="w w-sleep asleep" data-act="add" data-type="sleep"><div class="k">${running.night ? 'Asleep 🌙' : 'Napping 😴'}</div>
+    return `<div class="w w-sleep asleep" data-act="add" data-type="sleep"><div class="k">${running.night ? 'Asleep for the night' : 'Napping'}</div>
       <div class="v"><span data-since="${running.start}"></span></div><div class="s">since ${fmtTime(running.start)}</div>
-      <button class="wbtn" data-act="end-sleep" data-id="${running.id}">☀️ Wake up</button></div>`;
+      <button class="wbtn" data-act="end-sleep" data-id="${running.id}">${svgI('wake')} Wake up</button></div>`;
   }
   const done = sl.filter(e => e.end).sort((a, b) => a.end - b.end), lastSleep = done[done.length - 1];
   const lastWake = [...list].reverse().find(e => e.type === 'wake');
@@ -489,27 +516,27 @@ function sleepWidget(kid, p) {
   else if (lastSleep && awake === lastSleep.end) sub = `woke ${fmtTime(awake)} · ${lastSleep.night ? 'night' : 'nap'} was ${fmtDur(lastSleep.end - lastSleep.start)}`;
   return `<div class="w w-sleep" data-act="add" data-type="sleep"><div class="k">Awake for</div>
     <div class="v">${awake ? `<span data-since="${awake}"></span>` : '—'}</div><div class="s">${sub || (awake ? 'since ' + fmtTime(awake) : 'log a sleep to start')}</div>
-    <span class="wbtn ghost">😴 Start sleep</span></div>`;
+    <span class="wbtn ghost">${svgI('sleep')} Start sleep</span></div>`;
 }
 
 function fedWidget(kid) {
   const lf = [...evs(kid.id)].reverse().find(e => ['nurse', 'bottle', 'food'].includes(e.type));
-  if (!lf) return `<div class="w w-fed" data-act="dock" data-k="feed"><div class="k">Last fed</div><div class="v">—</div><div class="s">nothing yet</div><span class="wbtn ghost">🍼 Log feed</span></div>`;
+  if (!lf) return `<div class="w w-fed" data-act="dock" data-k="feed"><div class="k">Last fed</div><div class="v">—</div><div class="s">nothing yet</div><span class="wbtn ghost">${svgI('bottle')} Log feed</span></div>`;
   const at = lf.type === 'nurse' && lf.end ? lf.end : lf.start, cal = calOf(lf, kid);
   const what = lf.type === 'bottle' ? `${vol(+lf.oz || 0, kid)} ${lf.milk === 'breast' ? 'breast milk' : lf.milk === 'mixed' ? 'mixed' : 'formula'}`
     : lf.type === 'food' ? `${esc((lf.items || []).map(i => i.name).join(', '))} · ${Math.round(cal)} cal`
       : lf.end ? `nursed ${fmtDur(nurseMs(lf))}` : 'nursing now';
   return `<div class="w w-fed" data-act="dock" data-k="feed"><div class="k">Last fed</div>
     <div class="v">${lf.type === 'nurse' && !lf.end ? 'Now' : `<span data-since="${at}"></span>`}</div><div class="s">${lf.type === 'nurse' && !lf.end ? what : `${fmtTime(at)} · ${what}`}</div>
-    <span class="wbtn ghost">🍼 Log feed</span></div>`;
+    <span class="wbtn ghost">${svgI('bottle')} Log feed</span></div>`;
 }
 
 // Compact "today" strip: food and naps only.
 function todayStrip(kid, t) {
   const nurse = t.nurseN ? ` · ${t.nurseN} nurse` : '';
   return `<div class="w w-today" data-act="tab" data-tab="insights" data-ins="trends"><div class="k">Today</div><div class="tg">
-    <div class="tc"><span class="ti" style="--tc:var(--c-bottle)">🍼</span><div><b>≈ ${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small></div></div>
-    <div class="tc"><span class="ti" style="--tc:var(--c-sleep)">😴</span><div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small></div></div>
+    <div class="tc">${tileI('bottle')}<div><b>≈ ${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small></div></div>
+    <div class="tc">${tileI('sleep')}<div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small></div></div>
   </div></div>`;
 }
 
@@ -531,21 +558,27 @@ function feedGuess(kid) {
   const at = lf.type === 'nurse' && lf.end ? lf.end : lf.start;
   return { at: at + gap, gap };
 }
+// icon with a ring that fills as the moment gets closer
+function ring(t, fr) {
+  const C = 2 * Math.PI * 21, on = fr == null ? '' : `<circle cx="24" cy="24" r="21" fill="none" stroke="var(--tc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(C * fr).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 24 24)"/>`;
+  return `<span class="rg" style="--tc:${TYPES[t].color}"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="3"/>${on}</svg>${tileI(t, 'pop')}</span>`;
+}
 function nextUpWidget(kid, p) {
   const now = Date.now(), name = esc(kid.name), lines = [];
   const when = t => t - now < 2 * M ? 'now' : `in <b>${fmtDur(t - now)}</b> · ~${fmtTime(t)}`;
-  if (p.state === 'night') lines.push(['😴', `${name} is down for the night`, `asleep since ${fmtTime(p.running.start)}`]);
-  else if (p.state === 'napping') { const it = (p.items || []).find(i => i.running); if (it) lines.push(['☀️', `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : 'in ' + fmtDur(it.end - now)}`, `around ${fmtTime(it.end)}`]); }
+  if (p.state === 'night') lines.push(['sleep', null, `${name} is down for the night`, `asleep since ${fmtTime(p.running.start)}`]);
+  else if (p.state === 'napping') { const it = (p.items || []).find(i => i.running); if (it) lines.push(['wake', clamp((now - it.start) / Math.max(1, it.end - it.start), 0, 1), `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : 'in ' + fmtDur(it.end - now)}`, `around ${fmtTime(it.end)}`]); }
   else if (p.state === 'awake' && p.next) {
     const nm = p.next.kind === 'bed' ? 'bedtime' : 'a nap';
-    lines.push(['😴', p.next.overdue ? `${name} is ready for ${nm} now` : `${name} is due for ${nm} in ${fmtDur(p.next.start - now)}`, p.next.overdue ? `window opened ${fmtTime(p.next.start)}` : `around ${fmtTime(p.next.start)}`]);
-  } else if (p.state === 'nowake') lines.push(['☀️', 'Log when he woke up', 'to start today\'s nap predictions']);
+    const from = (() => { const done = (p.items || []).filter(i => i.actual && i.end && i.end <= now); const l = done[done.length - 1]; return l ? l.end : p.wake; })();
+    lines.push(['sleep', clamp((now - from) / Math.max(1, p.next.start - from), 0, 1), p.next.overdue ? `${name} is ready for ${nm} now` : `${name} is due for ${nm} in ${fmtDur(p.next.start - now)}`, p.next.overdue ? `window opened ${fmtTime(p.next.start)}` : `around ${fmtTime(p.next.start)}`]);
+  } else if (p.state === 'nowake') lines.push(['wake', null, 'Log when he woke up', 'to start today\'s nap predictions']);
   if (p.state !== 'night') {
     const f = feedGuess(kid);
-    if (f) lines.push(['🍼', f.at - now <= 15 * M ? (f.at < now ? `${name} may be hungry now` : `${name} may be hungry soon`) : `Next feed in about ${fmtDur(f.at - now)}`, `usually every ${fmtDur(f.gap)} · ~${fmtTime(f.at)}`]);
+    if (f) lines.push(['bottle', clamp(1 - (f.at - now) / f.gap, 0, 1), f.at - now <= 15 * M ? (f.at < now ? `${name} may be hungry now` : `${name} may be hungry soon`) : `Next feed in about ${fmtDur(f.at - now)}`, `usually every ${fmtDur(f.gap)} · ~${fmtTime(f.at)}`]);
   }
   if (!lines.length) return '';
-  return `<div class="w w-next" data-act="tab" data-tab="insights" data-ins="sleep"><div class="k">Next up</div>${lines.map(([ic, a, b]) => `<div class="nx"><span class="ti">${ic}</span><div><b>${a}</b><small>${b}</small></div></div>`).join('')}</div>`;
+  return `<div class="w w-next" data-act="tab" data-tab="insights" data-ins="sleep"><div class="k">Next up</div>${lines.map(([ic, fr, a, b]) => `<div class="nx">${ring(ic, fr)}<div><b>${a}</b><small>${b}</small></div></div>`).join('')}</div>`;
 }
 
 function todayView(kid) {
@@ -558,7 +591,8 @@ function todayView(kid) {
     html += `<div class="card active"><div class="row between"><div><h3 style="margin:0 0 4px">Nursing ${side ? '· ' + (side === 'L' ? 'Left' : 'Right') : '· paused'}</h3><div class="big timer" data-nurse="${runNurse.id}"></div></div><button class="btn" data-act="add" data-type="nurse">Open</button></div></div>`;
   }
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
-  html += `<div class="card"><div class="row between"><h3 style="margin:0">Recent</h3><button class="btn ghost sm" data-act="tab" data-tab="history">All</button></div><div class="list">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Log</b> button below to add something.</p>'}</div></div>`;
+  const topId = todays[0] && todays[0].id, fresh = S.lastTop && topId !== S.lastTop; S.lastTop = topId;
+  html += `<section class="recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div><div class="tl ${fresh ? 'fresh' : ''}">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Log</b> button below to add something.</p>'}</div></section>`;
   return html;
 }
 
@@ -690,7 +724,7 @@ function trendsView(kid) {
 
 // Sleep plan + trends share one tab.
 function insightsView(kid) {
-  const seg = `<div class="seg" style="margin-bottom:12px">${[['sleep', '🌙 Sleep plan'], ['trends', '📈 Trends']].map(([k, l]) => `<button class="${S.ins === k ? 'on' : ''}" data-act="ins" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="seg" style="margin-bottom:12px">${[['sleep', svgI('sleep') + ' Sleep plan'], ['trends', svgI('insights', true) + ' Trends']].map(([k, l]) => `<button class="${S.ins === k ? 'on' : ''}" data-act="ins" data-v="${k}">${l}</button>`).join('')}</div>`;
   return seg + (S.ins === 'trends' ? trendsView(kid) : sleepView(kid));
 }
 
@@ -780,7 +814,7 @@ function logMenu(past) {
        ['wake', 'Woke up for the day', wk ? 'today at ' + fmtTime(wk) : 'starts today\'s nap predictions']];
   return `<div class="lmenu">${rows.map(([t, l, sub]) => {
     const ty = TYPES[t === 'feed' ? 'bottle' : t], act = t === 'feed' ? 'data-act="dock" data-k="feed"' : `data-act="add" data-type="${t}"${past ? ' data-past="1"' : ''}`;
-    return `<button class="lrow" style="--tc:${ty.color}" ${act}><span class="ti">${t === 'feed' ? '🍼' : ty.icon}</span><span class="lt2"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">›</span></button>`;
+    return `<button class="lrow" style="--tc:${ty.color}" ${act}>${tileI(t, 'pop', ty.color)}<span class="lt2"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">›</span></button>`;
   }).join('')}</div>`;
 }
 
@@ -1186,6 +1220,7 @@ async function autoUpdateCheck() {
 
 (async function start() {
   await Store.init();
+  $$('.tic').forEach(el => el.innerHTML = svgI(el.dataset.ic, true));
   render();
   setInterval(tick, 1000);
   setInterval(() => { if (!sheetOpen() && document.visibilityState === 'visible') render(); }, 30000);

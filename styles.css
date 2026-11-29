@@ -353,3 +353,67 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 /* tab bar: active tab icon sits in a squircle */
 #tabs button:not(.addb) span{width:40px;height:32px;border-radius:11px;display:grid;place-items:center;font-size:20px}
 #tabs button.on:not(.addb) span{transform:none;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* ======================= v2.0 visual pass ======================= */
+/* Type scale: label 11 · meta 12.5 · body 15 · title 17 · stat 20 · hero number 32 */
+:root{--num:"SF Pro Rounded",ui-rounded,system-ui,sans-serif;--gap:16px}
+.svi{width:100%;height:100%;display:block}
+
+/* icon tiles: ink (lists) and pop (things you tap to log) */
+.ti2{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;padding:10px;color:var(--tc)}
+.ti2.ink{background:linear-gradient(160deg,#2a2350,#17122f);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 0 16px color-mix(in srgb,var(--tc) 30%,transparent),inset 0 -10px 18px color-mix(in srgb,var(--tc) 10%,transparent)}
+.ti2.pop{color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 82%,#fff),var(--tc));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 4px 12px color-mix(in srgb,var(--tc) 38%,transparent)}
+.sheet h2 .ti2{width:40px;height:40px;padding:9px}
+
+/* widgets: more room, crisp top edge, varied shapes */
+.w-next,.wrow,.w-today{margin-bottom:var(--gap)}
+.wrow{gap:12px}
+.w{box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 12px 28px -8px rgba(8,4,30,.55)}
+:root[data-theme="light"] .w{box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 12px 26px -10px rgba(40,30,90,.45)}
+.w .k{font-size:11px;letter-spacing:.08em}
+.w .v{font-family:var(--num);font-size:32px;font-weight:900;letter-spacing:-.03em;line-height:1.05;margin:6px 0 3px}
+.w .s{font-size:12.5px}
+.wbtn .svi{width:16px;height:16px}
+.w-sleep.asleep{animation:breathe 5s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 12px 34px -6px rgba(123,92,255,.6)}}
+
+/* next up: slim banner with rings */
+.w-next{border-radius:20px;padding:12px 14px}
+.nx{gap:12px;margin-top:9px}
+.nx b{font-size:15px}
+.rg{position:relative;width:46px;height:46px;flex:none;display:grid;place-items:center}
+.rg>svg{position:absolute;inset:0;width:100%;height:100%}
+.rg .ti2{width:34px;height:34px;padding:8px;border-radius:11px}
+
+/* today: a thin pill */
+.w-today{border-radius:99px;padding:9px 18px 9px 10px}
+.w-today>.k{display:none}
+.w-today .tg{margin:0;gap:8px}
+.tc{gap:10px}
+.tc .ti2{width:36px;height:36px;padding:8px;border-radius:50%}
+.tc b{font-family:var(--num);font-size:17px}
+
+/* recent: sits right on the background as a timeline */
+.recent{margin-top:4px}
+.sec-h{display:flex;align-items:center;justify-content:space-between;margin:0 4px 6px}
+.sec-h h3{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);font-weight:900}
+.lnkbtn{font-size:14px;font-weight:800;color:var(--sub);padding:6px 4px}
+.tl{position:relative;padding-left:2px}
+.tl::before{content:"";position:absolute;left:23px;top:24px;bottom:24px;width:2px;border-radius:2px;background:linear-gradient(var(--line),color-mix(in srgb,var(--line) 30%,transparent))}
+.tl .item{border:0;padding:9px 4px;position:relative}
+.tl .item .ti2{position:relative;z-index:1}
+.item .tx b{font-size:15px}
+.item .tm{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.by{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:900;background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.tl.fresh .item:first-child{animation:slidein .45s cubic-bezier(.2,1.2,.4,1)}
+@keyframes slidein{from{opacity:0;transform:translateY(-14px)}}
+
+/* log menu + feed switcher use pop tiles */
+.lrow .ti2{width:44px;height:44px;padding:10px}
+.fsw button .ti2{width:40px;height:40px;padding:9px}
+.fsw button.on,:root:not([data-theme="fun"]) .fsw button.on{box-shadow:0 0 0 2px var(--tc),0 0 18px color-mix(in srgb,var(--tc) 30%,transparent)}
+
+/* tab bar: outline icons, active one fills its squircle */
+#tabs .tic{width:40px;height:32px;border-radius:11px;display:grid;place-items:center;padding:5px 9px;color:var(--sub);filter:none;opacity:1}
+#tabs button.on .tic{color:var(--ink);background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+.seg button .svi{width:16px;height:16px;display:inline-block;vertical-align:-3px}
