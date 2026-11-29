@@ -545,3 +545,13 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 #ptr.spin{opacity:1;transition:transform .2s}
 #ptr.spin i{animation:spin .7s linear infinite;border-top-color:var(--accent)}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---- v2.7 ---- */
+/* log menu: solid light-gray rows on the navy sheet (no see-through glass) */
+.sheet.navy .lrow{background:#e9edf4;border-color:#d5dbe7;color:#141b33}
+.sheet.navy .lrow:active{background:#dbe1ec}
+.sheet.navy .lrow .chev{background:transparent;color:#7a839c}
+/* awake widget: warm sunshine glow from the sun corner */
+.w-sleep:not(.asleep),:root[data-look="day"] .w-sleep:not(.asleep){background:radial-gradient(75% 85% at 100% 0%,rgba(255,206,70,.55),transparent 62%),radial-gradient(60% 60% at 0% 100%,rgba(255,226,140,.22),transparent 70%),linear-gradient(150deg,#fffdf4,#f1ead2 55%,#e3e6f2)}
+:root[data-theme="fun"] .w-sleep:not(.asleep),:root[data-theme="dark"]:not([data-look="day"]) .w-sleep:not(.asleep){background:radial-gradient(75% 85% at 100% 0%,rgba(255,206,70,.45),transparent 62%),linear-gradient(150deg,rgba(221,210,255,.38),rgba(170,145,255,.2))}
+.w-sleep:not(.asleep) .deco{opacity:1;width:30px;height:30px;filter:drop-shadow(0 0 10px rgba(243,184,21,.75))}
