@@ -774,3 +774,19 @@ h3.ch .cht{flex:1}
 .tday b{font-size:15.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .tday span{font-size:11.5px;font-weight:700;color:#5f6884}
 .tpick .ttime{flex:1;height:52px}
+
+/* ======== v2.14: tap the day for a calendar ======== */
+button.tday{background:transparent;color:inherit;padding:2px 0;border-radius:10px}
+button.tday:active{background:rgba(0,0,0,.05)}
+.tcal{margin-top:8px;padding:10px 10px 12px;border-radius:18px;background:#fff;color:#141b33;animation:up .18s ease-out}
+.tcal[hidden]{display:none}
+.tc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.tc-head b{font-size:16px;font-weight:900}
+.tc-head button{width:36px;height:36px;border-radius:12px;background:#eef1f7;font-size:22px;font-weight:800;color:#141b33}
+.tc-head button[disabled]{opacity:.3}
+.tc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.tc-grid .dow{font-size:11px;font-weight:900;color:#7a839c;padding:4px 0}
+.tc-grid button{height:38px;border-radius:12px;font-weight:800;font-size:15px;color:#141b33}
+.tc-grid button[disabled]{color:#c3c9d6}
+.tc-grid button.today{box-shadow:inset 0 0 0 2px #4a72f5}
+.tc-grid button.sel{background:#10183a;color:#fff}

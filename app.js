@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.13.0'; // keep in sync with version.json
+const APP_VERSION = '2.14.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -867,9 +867,22 @@ function tpickInner(id, ms) {
   const d0 = sod(Date.now()), rd = sod(ms);
   const lbl = d => d === d0 ? 'Today' : d === addDays(d0, -1) ? 'Yesterday' : d > d0 ? 'Tomorrow' : new Date(d).toLocaleDateString([], { weekday: 'long' });
   const sub = new Date(rd).toLocaleDateString([], { month: 'short', day: 'numeric' });
-  return `<div class="tnav"><button type="button" class="tn-ar" data-act="tstep" data-d="-1" aria-label="Earlier day">‹</button><div class="tday" data-d="${rd}"><b>${lbl(rd)}</b><span>${sub}</span></div><button type="button" class="tn-ar" data-act="tstep" data-d="1" ${rd >= d0 ? 'disabled' : ''} aria-label="Later day">›</button></div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
+  return `<div class="tnav"><button type="button" class="tn-ar" data-act="tstep" data-d="-1" aria-label="Earlier day">‹</button><button type="button" class="tday" data-act="tcal" data-d="${rd}"><b>${lbl(rd)}</b><span>${sub} ▾</span></button><button type="button" class="tn-ar" data-act="tstep" data-d="1" ${rd >= d0 ? 'disabled' : ''} aria-label="Later day">›</button></div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
 }
-const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><div class="tpick" data-for="${id}">${tpickInner(id, ms)}</div><input type="hidden" id="${id}" value="${toInput(ms)}"></div>`;
+const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><div class="tpick" data-for="${id}">${tpickInner(id, ms)}</div><div class="tcal" data-for="${id}" hidden></div><input type="hidden" id="${id}" value="${toInput(ms)}"></div>`;
+// little month calendar that drops down under the time row
+function miniCal(id, sel, month) {
+  const today = sod(Date.now()), m0 = new Date(month); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+  const next = new Date(m0); next.setMonth(m0.getMonth() + 1);
+  let cells = '';
+  for (let i = 0; i < m0.getDay(); i++) cells += '<span></span>';
+  for (let d = new Date(m0); d < next; d.setDate(d.getDate() + 1)) {
+    const k = d.getTime(), fut = k > today;
+    cells += `<button type="button" class="${k === sel ? 'sel' : ''} ${k === today ? 'today' : ''}" ${fut ? 'disabled' : `data-act="tcalpick" data-d="${k}"`}>${d.getDate()}</button>`;
+  }
+  return `<div class="tc-head"><button type="button" data-act="tcalm" data-d="-1">‹</button><b>${m0.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b><button type="button" data-act="tcalm" data-d="1" ${next.getTime() > today ? 'disabled' : ''}>›</button></div>
+    <div class="tc-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="dow">${x}</span>`).join('')}${cells}</div>`;
+}
 function tpickSync(box) {
   const day = +$('.tday', box).dataset.d, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
   const d = new Date(day); d.setHours(h || 0, m || 0, 0, 0); $('#' + box.dataset.for).value = toInput(d.getTime());
@@ -1162,6 +1175,19 @@ const ACT = {
     if (rec.updated) { SHEETS.bottle({ ...rec, oz, start, milk }); } else SHEETS.bottle(null, { oz, milk, start });
     if (note) { $('#fNote').value = note; $('.addnote').hidden = true; $('#noteWrap').hidden = false; }
     if (from) { SH.from = from; $('#sheetBack').hidden = false; }
+  },
+  tcal(el) {
+    const id = el.closest('.tpick').dataset.for, cal = $(`.tcal[data-for="${id}"]`);
+    if (!cal.hidden) { cal.hidden = true; return; }
+    const sel = sod(fromInput($('#' + id).value)); cal.dataset.m = sel; cal.innerHTML = miniCal(id, sel, sel); cal.hidden = false;
+  },
+  tcalm(el) {
+    const cal = el.closest('.tcal'), d = new Date(+cal.dataset.m); d.setDate(1); d.setMonth(d.getMonth() + +el.dataset.d);
+    cal.dataset.m = d.getTime(); cal.innerHTML = miniCal(cal.dataset.for, sod(fromInput($('#' + cal.dataset.for).value)), d.getTime());
+  },
+  tcalpick(el) {
+    const cal = el.closest('.tcal'), id = cal.dataset.for, cur = new Date(fromInput($('#' + id).value)), d = new Date(+el.dataset.d);
+    d.setHours(cur.getHours(), cur.getMinutes(), 0, 0); setTime(id, d.getTime()); cal.hidden = true;
   },
   tstep(el) {
     const box = el.closest('.tpick'), id = box.dataset.for, cur = fromInput($('#' + id).value);
