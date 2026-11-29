@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.5.0'; // keep in sync with version.json
+const APP_VERSION = '2.6.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -797,7 +797,7 @@ let SH = null; // current sheet state
 // state.menu = the picker sheet this one was opened from ('more' or 'pick'), so it gets a Back button.
 function openSheet(html, state) {
   SH = state || {}; const sh = $('.sheet'); sh.scrollTop = 0; sh.style.transform = '';
-  $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
+  $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; sh.classList.toggle('navy', !!SH.dark); $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
 }
 function closeSheet() { $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
 let UNDO = null;
@@ -854,15 +854,11 @@ function logMenu(past) {
   const last = ts => [...list].reverse().find(e => ts.includes(e.type));
   const lf = last(['nurse', 'bottle', 'food']), ld = last(['diaper']), lp = last(['pump']), lfo = last(['food']), lb = last(['bath']);
   const run = sleepsOf(kid).find(e => !e.end), wk = morningWake(kid, sod(now));
-  const rows = past ? [['diaper', 'Diaper', ''], ['bottle', 'Feed', 'bottle, nursing, food or pump'], ['nurse', 'Nursing (enter minutes)', ''], ['sleep', 'Sleep or wake-up', ''], ['bath', 'Bath', '']]
-    : [['diaper', 'Diaper', ld ? 'last ' + ago(ld.start) : 'wet, dirty or both'],
-       ['feed', 'Feed', lf ? `bottle, nursing or food · last ${ago(lf.type === 'nurse' && lf.end ? lf.end : lf.start)}` : 'bottle, nursing or solid food'],
-       ['sleep', run ? 'Sleep · wake him up' : 'Sleep & wake-up', run ? 'asleep ' + fmtDur(now - run.start) : wk ? 'start a nap · woke today ' + fmtTime(wk) : 'start a nap, log one, or log his wake-up'],
-       ['pump', 'Pump', lp ? `last ${vol(+lp.oz || 0, kid)} · ${ago(lp.start)}` : 'log pumped milk'],
-       ['bath', 'Bath', lb ? (Math.floor((now - lb.start) / D) ? Math.floor((now - lb.start) / D) + ' days ago' : 'today') : '']];
-  return `<div class="lmenu">${rows.map(([t, l, sub]) => {
+  const rows = past ? [['bottle', 'Feed'], ['diaper', 'Diaper'], ['nurse', 'Nursing (minutes)'], ['sleep', 'Sleep or wake-up'], ['bath', 'Bath']]
+    : [['feed', 'Feed'], ['diaper', 'Diaper'], ['sleep', run ? 'Sleep · wake him up' : 'Sleep & wake-up'], ['pump', 'Pump'], ['bath', 'Bath']];
+  return `<div class="lmenu">${rows.map(([t, l]) => {
     const ty = TYPES[t === 'feed' ? 'bottle' : t], act = t === 'feed' ? 'data-act="dock" data-k="feed"' : `data-act="add" data-type="${t}"${past ? ' data-past="1"' : ''}`;
-    return `<button class="lrow" style="--tc:${ty.color}" ${act}>${tileI(t, 'pop', ty.color)}<span class="lt2"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">›</span></button>`;
+    return `<button class="lrow" style="--tc:${ty.color}" ${act}>${tileI(t, 'pop', ty.color)}<span class="lt2"><b>${l}</b></span><span class="chev">›</span></button>`;
   }).join('')}</div>`;
 }
 
@@ -930,7 +926,7 @@ const SHEETS = {
       <div class="field"><label>Side</label><div class="seg" id="fSide">${[['L', 'Left'], ['R', 'Right'], ['B', 'Both']].map(([k, l]) => `<button class="${(r.side || 'B') === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
       ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'pump' });
   },
-  more() { openSheet(`<h2>What are you logging?</h2>${logMenu(false)}`, { menu: 'more' }); },
+  more() { openSheet(`<h2>What are you logging?</h2>${logMenu(false)}`, { menu: 'more', dark: 1 }); },
   bath(rec) {
     const r = rec || newEvent('bath');
     openSheet(`${title('bath', !!rec)}${timeField('fTime', r.start)}${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bath' });
@@ -967,7 +963,7 @@ const SHEETS = {
       ${noteField('')}${actions(null)}`, { rec: r, type: 'nurse', manual: true });
   },
   pick() {
-    openSheet(`<h2>Add to ${S.addBase ? fmtDay(S.addBase) : 'today'}</h2>${logMenu(true)}`, { menu: 'pick' });
+    openSheet(`<h2>Add to ${S.addBase ? fmtDay(S.addBase) : 'today'}</h2>${logMenu(true)}`, { menu: 'pick', dark: 1 });
   }
 };
 
@@ -1246,25 +1242,53 @@ function deleteRec(id) {
   Store.remove(r); toast(`Deleted ${TYPES[r.type].label.toLowerCase()}`, () => { const x = Store.recs.get(id); if (x) { x.deleted = false; Store.save(x); } });
 }
 (function listSwipe() {
-  let it = null, x0 = 0, y0 = 0, dx = 0, mode = null;
+  let it = null, lab = null, x0 = 0, y0 = 0, dx = 0, mode = null;
+  const cleanup = () => { if (lab) { lab.remove(); lab = null; } };
   document.addEventListener('touchstart', e => {
     const el = e.target.closest('[data-swipe] .item'); if (!el || e.touches.length !== 1) { it = null; return; }
     it = el; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; mode = null;
   }, { passive: true });
   document.addEventListener('touchmove', e => {
     if (!it) return; const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
-    if (!mode) { if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.4) mode = 'x'; else if (Math.abs(my) > 10) { it = null; return; } }
+    if (!mode) {
+      if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.4) {
+        mode = 'x'; cleanup(); lab = document.createElement('div'); lab.className = 'swl';
+        lab.style.top = it.offsetTop + 'px'; lab.style.height = it.offsetHeight + 'px';
+        lab.innerHTML = '<span class="l">↻ Log again</span><span class="r">Delete 🗑</span>';
+        it.parentNode.insertBefore(lab, it); it.classList.add('swiping');
+      } else if (Math.abs(my) > 10) { it = null; return; }
+    }
     if (mode !== 'x') return; e.preventDefault(); dx = mx;
     it.style.transition = 'none'; it.style.transform = `translateX(${dx}px)`;
-    it.dataset.reveal = dx > 0 ? 'repeat' : 'delete'; it.classList.toggle('armed', Math.abs(dx) > 90);
+    lab.dataset.side = dx > 0 ? 'repeat' : 'delete'; lab.classList.toggle('armed', Math.abs(dx) > 90);
   }, { passive: false });
   document.addEventListener('touchend', () => {
     if (!it || mode !== 'x') { it = null; return; }
-    const el = it, id = el.dataset.id, go = Math.abs(dx) > 90; it = null;
-    el.style.transition = 'transform .2s ease-out'; el.style.transform = go && dx < 0 ? 'translateX(-110%)' : '';
+    const el = it, id = el.dataset.id, go = Math.abs(dx) > 90, d = dx; it = null;
+    el.style.transition = 'transform .2s ease-out'; el.style.transform = go && d < 0 ? 'translateX(-110%)' : '';
     el._noclick = true; setTimeout(() => { el._noclick = false; }, 300);
-    if (go) setTimeout(() => dx > 0 ? repeatRec(id) : deleteRec(id), dx < 0 ? 180 : 0);
-    setTimeout(() => { el.classList.remove('armed'); delete el.dataset.reveal; }, 220);
+    setTimeout(() => { cleanup(); el.classList.remove('swiping'); if (go) d > 0 ? repeatRec(id) : deleteRec(id); }, 200);
+  });
+})();
+
+// Pull down on the home screen to refresh (sync + redraw).
+(function pullRefresh() {
+  const sp = document.createElement('div'); sp.id = 'ptr'; sp.innerHTML = '<i></i>'; document.body.appendChild(sp);
+  let y0 = null, dy = 0, busy = false;
+  document.addEventListener('touchstart', e => { y0 = (!busy && S.tab === 'today' && !sheetOpen() && window.scrollY <= 0 && !e.target.closest('[data-swipe] .item.swiping')) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 == null) return; dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || window.scrollY > 0) { sp.style.transform = ''; sp.classList.remove('show'); return; }
+    const p = Math.min(dy, 120); sp.classList.add('show'); sp.style.transform = `translate(-50%, ${p * .7}px) rotate(${p * 3}deg)`; sp.classList.toggle('ready', dy > 75);
+  }, { passive: true });
+  document.addEventListener('touchend', async () => {
+    if (y0 == null) return; y0 = null;
+    if (dy > 75) {
+      busy = true; sp.classList.add('spin'); sp.style.transform = 'translate(-50%, 56px)';
+      const t0 = Date.now(); try { await Sync.run(); } catch { } render();
+      await new Promise(r => setTimeout(r, Math.max(0, 700 - (Date.now() - t0))));
+      sp.classList.remove('spin', 'ready', 'show'); sp.style.transform = ''; busy = false;
+    } else { sp.classList.remove('show', 'ready'); sp.style.transform = ''; }
   });
 })();
 

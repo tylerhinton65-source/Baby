@@ -515,3 +515,33 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 .undo{background:rgba(0,0,0,.2);color:inherit;font-weight:900;padding:5px 12px;border-radius:99px}
 [data-swipe]{padding:0 8px;margin:0 -8px}
 .tl[data-swipe]::before{left:31px}
+
+/* ---- v2.6 ---- */
+#tabs .addb i svg{width:30px;height:30px;display:block}
+/* swipe labels */
+.item.swiping{background:var(--card);border-radius:14px;z-index:1}
+.tl{position:relative}
+.swl{position:absolute;left:8px;right:8px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:900;font-size:15px;color:#fff;z-index:0}
+.swl[data-side="repeat"]{background:color-mix(in srgb,var(--c-diaper) 60%,transparent)} .swl[data-side="repeat"] .r{visibility:hidden}
+.swl[data-side="delete"]{background:color-mix(in srgb,var(--bad) 60%,transparent)} .swl[data-side="delete"] .l{visibility:hidden}
+.swl.armed[data-side="repeat"]{background:var(--c-diaper)} .swl.armed[data-side="delete"]{background:var(--bad)}
+.item[data-reveal]{box-shadow:none!important}
+/* recent: a touch more blue so it stands off the background */
+:root[data-look="day"] .w-recent{background:linear-gradient(170deg,#fbfcff 0%,#eef2fa 45%,#dde5f5 100%);border-color:#c3cde4}
+/* navy log menu (matches the tab bar) */
+.sheet.navy{background:#10183a;color:#fff}
+.sheet.navy .sheet-head{background:#10183a}
+.sheet.navy .grab{background:rgba(255,255,255,.25)}
+.sheet.navy .sh-btn{background:rgba(255,255,255,.1);color:#fff}
+.sheet.navy .lrow{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1);color:#fff;padding:12px 12px}
+.sheet.navy .lrow:active{background:rgba(255,255,255,.13)}
+.sheet.navy .lrow .chev{background:rgba(255,255,255,.08);color:rgba(255,255,255,.7)}
+.lrow b{font-size:17px}
+/* pull to refresh */
+#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 2px);width:34px;height:34px;margin-top:-40px;border-radius:50%;background:var(--card);box-shadow:0 4px 14px rgba(16,24,58,.25);display:grid;place-items:center;z-index:30;opacity:0;transform:translate(-50%,0);transition:opacity .15s}
+#ptr.show{opacity:1;transition:none}
+#ptr i{width:18px;height:18px;border-radius:50%;border:3px solid color-mix(in srgb,var(--accent) 25%,transparent);border-top-color:var(--accent)}
+#ptr.ready i{border-top-color:var(--c-diaper)}
+#ptr.spin{opacity:1;transition:transform .2s}
+#ptr.spin i{animation:spin .7s linear infinite;border-top-color:var(--accent)}
+@keyframes spin{to{transform:rotate(360deg)}}
