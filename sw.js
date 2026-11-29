@@ -1,5 +1,5 @@
 // Bump VERSION on every change so phones pick up the new files.
-const VERSION = 'baby-v3';
+const VERSION = 'baby-v4';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

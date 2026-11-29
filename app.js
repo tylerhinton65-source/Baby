@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -67,7 +67,8 @@ const Store = {
 /* ---------------- sync (Supabase REST) ---------------- */
 const Sync = {
   cfg: LS.get('sync', {}), queue: new Set(LS.get('queue', [])), busy: false, err: '', timer: null,
-  get ready() { return !!(this.cfg.url && this.cfg.key && this.cfg.session); },
+  get gh() { return this.cfg.mode === 'github'; },
+  get ready() { return this.gh ? !!(this.cfg.ghRepo && this.cfg.ghToken) : !!(this.cfg.url && this.cfg.key && this.cfg.session); },
   saveCfg() { LS.set('sync', this.cfg); }, saveQ() { LS.set('queue', [...this.queue]); },
   base() { return this.cfg.url.trim().replace(/\/+$/, ''); },
   async auth(body, grant) {
@@ -78,7 +79,7 @@ const Sync = {
     this.saveCfg();
   },
   async signIn(email, pw) { await this.auth({ email, password: pw }, 'password'); this.cfg.lastPull = null; this.saveCfg(); this.queue = new Set([...Store.recs.keys()]); this.saveQ(); },
-  signOut() { delete this.cfg.session; this.saveCfg(); render(); },
+  signOut() { if (this.gh) delete this.cfg.ghToken; else delete this.cfg.session; this.saveCfg(); render(); },
   async token(force) {
     const s = this.cfg.session; if (!s) throw new Error('Not signed in');
     if (force || Date.now() > s.exp) {
@@ -99,6 +100,7 @@ const Sync = {
     if (!this.ready || this.busy || !navigator.onLine) { renderSyncDot(); return; }
     this.busy = true; renderSyncDot();
     try {
+      if (this.gh) { const got = await GHS.pull(); await GHS.push(); this.cfg.lastSync = Date.now(); this.err = ''; this.saveCfg(); this.saveQ(); if (got) render(); return; }
       if (this.queue.size) {
         const ids = [...this.queue];
         const rows = ids.map(id => Store.recs.get(id)).filter(Boolean).map(r => ({ id: r.id, doc: r, updated_at: new Date(r.updated || 0).toISOString(), deleted: !!r.deleted }));
@@ -128,6 +130,92 @@ const Sync = {
       if (got) render();
     } catch (e) { this.err = e.message || String(e); }
     finally { this.busy = false; renderSyncDot(); if (S.tab === 'settings' && !sheetOpen()) render(); }
+  }
+};
+
+/* ---------------- sync through a private GitHub repo ----------------
+   Layout of the data repo:  meta.json (kids, saved foods)  +  events/YYYY-MM.json (one file per month).
+   Each phone: checks the repo's file list (cheap, cached with ETag), downloads only files that changed,
+   merges record-by-record (newest edit wins), then uploads the month files it changed.
+   If both phones save the same file at once, GitHub rejects the second one; that phone re-reads, merges and retries. */
+const b64enc = str => { const b = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); };
+const b64dec = str => new TextDecoder().decode(Uint8Array.from(atob(String(str).replace(/\s/g, '')), c => c.charCodeAt(0)));
+function mergeRemote(list) {
+  const incoming = [];
+  for (const remote of list) {
+    if (!remote || !remote.id) continue;
+    const local = Store.recs.get(remote.id);
+    if (!local || (remote.updated || 0) > (local.updated || 0)) { incoming.push(remote); Sync.queue.delete(remote.id); }
+  }
+  if (incoming.length) Store.merge(incoming);
+  return incoming.length > 0;
+}
+const GHS = {
+  get c() { return Sync.cfg; },
+  async api(path, opts = {}) {
+    return fetch('https://api.github.com' + path, { cache: 'no-store', ...opts, headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + this.c.ghToken.trim(), 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) } });
+  },
+  async fail(r) {
+    const t = await r.text().catch(() => ''); let m = ''; try { m = JSON.parse(t).message; } catch { }
+    if (r.status === 401) return new Error('GitHub token is wrong or expired. Make a new one and paste it in Sync settings.');
+    if (r.status === 403 || r.status === 404) return new Error(`GitHub says no access (${r.status}). Check the repo name and that the token has Contents: Read and write on it.`);
+    return new Error(`GitHub error ${r.status}${m ? ': ' + m : ''}`);
+  },
+  async connect(repo, token) {
+    this.c.ghRepo = repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, ''); this.c.ghToken = token;
+    const r = await this.api(`/repos/${this.c.ghRepo}`); if (!r.ok) throw await this.fail(r);
+    const j = await r.json();
+    if (!j.private) throw new Error('That repo is public, so anyone could see Caleb\'s data. Make it private first.');
+    if (j.permissions && !j.permissions.push) throw new Error('The token can read but not save. Give it Contents: Read and write.');
+    this.c.mode = 'github'; this.c.ghBranch = j.default_branch || 'main'; this.c.ghShas = {}; this.c.ghEtag = null;
+    Sync.saveCfg(); Sync.queue = new Set(Store.recs.keys()); Sync.saveQ();
+  },
+  shardOf(r) { if (r.t !== 'event') return 'meta.json'; const d = new Date(r.start || 0); return `events/${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}.json`; },
+  shardText(recs) { return '{"records":[\n' + recs.sort((a, b) => (a.start || 0) - (b.start || 0) || (a.id < b.id ? -1 : 1)).map(r => JSON.stringify(r)).join(',\n') + '\n]}\n'; },
+  parse(text) { try { return JSON.parse(text).records || []; } catch { return []; } },
+  async pull() {
+    const c = this.c, shas = c.ghShas || (c.ghShas = {});
+    const r = await this.api(`/repos/${c.ghRepo}/git/trees/${encodeURIComponent(c.ghBranch || 'main')}?recursive=1`, { headers: c.ghEtag ? { 'If-None-Match': c.ghEtag } : {} });
+    if (r.status === 304) return false;
+    if (r.status === 409 || r.status === 404) return false; // empty repo: nothing saved yet
+    if (!r.ok) throw await this.fail(r);
+    const j = await r.json(); let got = false;
+    for (const f of j.tree || []) {
+      if (f.type !== 'blob' || !(f.path === 'meta.json' || /^events\/\d{4}-\d{2}\.json$/.test(f.path)) || shas[f.path] === f.sha) continue;
+      const b = await this.api(`/repos/${c.ghRepo}/git/blobs/${f.sha}`); if (!b.ok) throw await this.fail(b);
+      if (mergeRemote(this.parse(b64dec((await b.json()).content)))) got = true;
+      shas[f.path] = f.sha;
+    }
+    c.ghEtag = r.headers.get('ETag'); Sync.saveCfg();
+    return got;
+  },
+  async refetch(path) { // someone else saved this file first: read theirs and merge before retrying
+    const c = this.c, r = await this.api(`/repos/${c.ghRepo}/contents/${path}?ref=${encodeURIComponent(c.ghBranch || 'main')}`);
+    if (r.status === 404) { delete c.ghShas[path]; return; }
+    if (!r.ok) throw await this.fail(r);
+    const j = await r.json(); let text = j.content ? b64dec(j.content) : '';
+    if (!text && j.sha) { const b = await this.api(`/repos/${c.ghRepo}/git/blobs/${j.sha}`); text = b64dec((await b.json()).content); }
+    mergeRemote(this.parse(text)); c.ghShas[path] = j.sha;
+  },
+  async push() {
+    const c = this.c, paths = new Set();
+    for (const id of [...Sync.queue]) { const r = Store.recs.get(id); if (r) paths.add(this.shardOf(r)); else Sync.queue.delete(id); }
+    for (const path of paths) {
+      for (let attempt = 0; ; attempt++) {
+        const recs = [...Store.recs.values()].filter(r => this.shardOf(r) === path);
+        const snap = new Map(recs.map(r => [r.id, r.updated]));
+        const body = { message: `${Sync.cfg.by || 'phone'}: update ${path}`, content: b64enc(this.shardText(recs)), branch: c.ghBranch || 'main' };
+        if (c.ghShas[path]) body.sha = c.ghShas[path];
+        const r = await this.api(`/repos/${c.ghRepo}/contents/${path}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (r.ok) {
+          c.ghShas[path] = (await r.json()).content.sha;
+          for (const [id, up] of snap) { const cur = Store.recs.get(id); if (cur && cur.updated === up && this.shardOf(cur) === path) Sync.queue.delete(id); }
+          Sync.saveQ(); Sync.saveCfg(); break;
+        }
+        if ((r.status === 409 || r.status === 422) && attempt < 4) { await this.refetch(path); continue; }
+        throw await this.fail(r);
+      }
+    }
   }
 };
 
@@ -572,11 +660,11 @@ function trendsView(kid) {
 
 function settingsView(kid) {
   const c = Sync.cfg, ks = kids(), fs = foods();
-  const syncBody = !c.url || !c.key ? `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`
-    : !c.session ? `<p class="small muted">Connected to the database but signed out.</p><button class="btn block" data-act="sync-sheet">Sign in</button>`
-      : `<p class="small" style="margin:0 0 4px">Signed in as <b>${esc(c.session.email || '')}</b></p>
-         <p class="small muted" style="margin:0 0 10px">${Sync.err ? `<span style="color:var(--bad)">${esc(Sync.err)}</span>` : c.lastSync ? 'Last synced ' + ago(c.lastSync) : 'Not synced yet'}${Sync.queue.size ? ` · ${Sync.queue.size} waiting to upload` : ''}</p>
-         <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Sign out</button></div>`;
+  const status = `<p class="small muted" style="margin:0 0 10px">${Sync.err ? `<span style="color:var(--bad)">${esc(Sync.err)}</span>` : c.lastSync ? 'Last synced ' + ago(c.lastSync) : 'Not synced yet'}${Sync.queue.size ? ` · ${Sync.queue.size} waiting to upload` : ''}</p>`;
+  const syncBody = Sync.ready
+    ? `<p class="small" style="margin:0 0 4px">${Sync.gh ? `Saving to GitHub repo <b>${esc(c.ghRepo)}</b>` : `Signed in as <b>${esc((c.session && c.session.email) || '')}</b>`}</p>${status}
+       <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Disconnect</button></div>`
+    : `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`;
   return `<div class="card"><h3>Kids</h3><div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
     <button class="btn ghost block" style="margin-top:8px" data-act="kid-edit">+ Add a child</button></div>
   <div class="card"><h3>Sync between phones</h3>${syncBody}</div>
@@ -875,25 +963,42 @@ const ACT = {
     S.tab = 'today'; render();
   },
   'sync-sheet'() {
-    const c = Sync.cfg;
+    const c = Sync.cfg, gh = c.mode !== 'supabase';
     openSheet(`<h2>🔄 Sync between phones</h2>
-      <p class="small muted">Use the same database and family login on both phones. The setup guide (SETUP.md in the GitHub repo) walks through getting these.</p>
-      <div class="field"><label>Project URL</label><input id="sUrl" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off"></div>
-      <div class="field"><label>Publishable (anon) key</label><input id="sKey" value="${esc(c.key || '')}" placeholder="sb_publishable_… or eyJ…" autocapitalize="off" autocorrect="off"></div>
-      <div class="field"><label>Family email</label><input id="sEmail" type="email" value="${esc((c.session && c.session.email) || c.email || '')}" autocapitalize="off"></div>
-      <div class="field"><label>Family password</label><input id="sPw" type="password"></div>
+      <div class="seg" id="sMode" style="margin-bottom:14px"><button class="${gh ? 'on' : ''}" data-act="sync-mode" data-v="github">GitHub</button><button class="${gh ? '' : 'on'}" data-act="sync-mode" data-v="supabase">Supabase</button></div>
+      <div id="sGh" ${gh ? '' : 'hidden'}>
+        <p class="small muted">Use the same private repo and token on both phones. SETUP.md in the app's repo shows how to make them.</p>
+        <div class="field"><label>Private data repo</label><input id="sRepo" value="${esc(c.ghRepo || 'tylerhinton65-source/baby-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+        <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      </div>
+      <div id="sSb" ${gh ? 'hidden' : ''}>
+        <div class="field"><label>Project URL</label><input id="sUrl" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off"></div>
+        <div class="field"><label>Publishable (anon) key</label><input id="sKey" value="${esc(c.key || '')}" placeholder="sb_publishable_… or eyJ…" autocapitalize="off" autocorrect="off"></div>
+        <div class="field"><label>Family email</label><input id="sEmail" type="email" value="${esc((c.session && c.session.email) || c.email || '')}" autocapitalize="off"></div>
+        <div class="field"><label>Family password</label><input id="sPw" type="password"></div>
+      </div>
       <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="sync-connect">Connect</button></div>`, {});
   },
+  'sync-mode'(el) { $$('#sMode button').forEach(b => b.classList.toggle('on', b === el)); $('#sGh').hidden = el.dataset.v !== 'github'; $('#sSb').hidden = el.dataset.v === 'github'; },
   async 'sync-connect'(el) {
-    const url = $('#sUrl').value.trim(), key = $('#sKey').value.trim(), email = $('#sEmail').value.trim(), pw = $('#sPw').value;
-    if (!/^https:\/\//.test(url) || !key || !email || !pw) return toast('Fill in all four');
-    Sync.cfg.url = url; Sync.cfg.key = key; Sync.cfg.email = email; Sync.saveCfg();
+    const gh = $('#sMode .on').dataset.v === 'github';
     el.textContent = 'Connecting…'; el.disabled = true;
-    try { await Sync.signIn(email, pw); closeSheet(); toast('Connected! Syncing…'); await Sync.run(); if (Sync.err) toast(Sync.err); else toast('Synced ✓'); render(); }
-    catch (e) { el.textContent = 'Connect'; el.disabled = false; toast(e.message); }
+    try {
+      if (gh) {
+        const repo = $('#sRepo').value.trim(), tok = $('#sTok').value.trim();
+        if (!/^[\w.-]+\/[\w.-]+$/.test(repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '')) || !tok) throw new Error('Enter the repo as owner/name, plus the token');
+        await GHS.connect(repo, tok);
+      } else {
+        const url = $('#sUrl').value.trim(), key = $('#sKey').value.trim(), email = $('#sEmail').value.trim(), pw = $('#sPw').value;
+        if (!/^https:\/\//.test(url) || !key || !email || !pw) throw new Error('Fill in all four');
+        Sync.cfg.url = url; Sync.cfg.key = key; Sync.cfg.email = email; Sync.cfg.mode = 'supabase'; Sync.saveCfg();
+        await Sync.signIn(email, pw);
+      }
+      closeSheet(); toast('Connected! Syncing…'); await Sync.run(); toast(Sync.err || 'Synced ✓'); render();
+    } catch (e) { el.textContent = 'Connect'; el.disabled = false; toast(e.message); }
   },
   async 'sync-now'() { await Sync.run(); toast(Sync.err || 'Synced ✓'); },
-  'sign-out'() { if (confirm('Sign out of sync on this phone? Your data stays on the phone.')) Sync.signOut(); },
+  'sign-out'() { if (confirm('Disconnect sync on this phone? Your data stays on the phone.')) Sync.signOut(); },
   async export() {
     const data = JSON.stringify({ app: 'baby-tracker', version: APP_VERSION, exported: new Date().toISOString(), records: [...Store.recs.values()] });
     const name = `baby-tracker-${toInput(Date.now()).slice(0, 10)}.json`;
