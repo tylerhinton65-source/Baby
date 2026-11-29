@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.12.0'; // keep in sync with version.json
+const APP_VERSION = '2.13.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -230,7 +230,7 @@ const GHS = {
 };
 
 /* ---------------- app state ---------------- */
-const S = { tab: ({ sleep: 'insights', trends: 'insights' })[LS.get('tab', 'today')] || LS.get('tab', 'today'), ins: LS.get('ins', 'sleep'), kid: LS.get('kid', null), histDay: sod(Date.now()), trend: 7 };
+const S = { tab: ({ sleep: 'insights', trends: 'insights' })[LS.get('tab', 'today')] || LS.get('tab', 'today'), ins: 'trends', kid: LS.get('kid', null), histDay: sod(Date.now()), trend: 7 };
 const sheetOpen = () => !$('#sheetWrap').hidden;
 
 const TYPES = {
@@ -778,7 +778,6 @@ function sleepView(kid) {
   return `<div class="card">${hd('sleep', 'var(--c-sleep)', 'Nap plan')}<div class="seg">${opts}</div><p class="small muted" style="margin:8px 0 0">${plan.n} naps · ${how}</p></div>
   <div class="card navyc">${hd('wake', '#f3b815', "Today's schedule")}${sched}
     <p class="note" style="margin-top:10px">Wake windows: ${wwTxt}${W.samples ? ` · tuned from ${W.samples} day${W.samples > 1 ? 's' : ''} of ${esc(kid.name)}'s sleep` : ' · typical for age (gets smarter as you log)'}</p></div>
-  ${trHtml}
   <div class="card">${hd('insights', 'var(--c-bottle)', 'Last 7 days')}${h7.length ? `<div class="stats">
     <div class="stat"><b>${napsN != null ? round1(napsN) : '—'}</b><span>naps / day</span></div>
     <div class="stat"><b>${napT != null ? fmtDur(napT) : '—'}</b><span>daytime sleep</span></div>
@@ -786,6 +785,7 @@ function sleepView(kid) {
     <div class="stat"><b>${bedM != null ? clockFromMins(bedM % 1440) : '—'}</b><span>typical bedtime</span></div>
     <div class="stat"><b>${nightT != null ? fmtDur(nightT) : '—'}</b><span>night stretch</span></div>
     <div class="stat"><b>${h7.length}</b><span>full days logged</span></div></div>` : '<p class="small muted">Full days show up here once wake-up, naps and bedtime are logged.</p>'}</div>
+  ${trHtml}
   <p class="note">Predictions are a guide based on typical ranges and your own logs, not medical advice. Ask your pediatrician about sleep concerns.</p>`;
 }
 
@@ -823,7 +823,7 @@ function trendsView(kid) {
 
 // Sleep plan + trends share one tab.
 function insightsView(kid) {
-  const seg = `<div class="seg" style="margin-bottom:12px">${[['sleep', svgI('sleep') + ' Sleep plan'], ['trends', svgI('insights', true) + ' Trends']].map(([k, l]) => `<button class="${S.ins === k ? 'on' : ''}" data-act="ins" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="seg" style="margin-bottom:12px">${[['trends', svgI('insights', true) + ' Trends'], ['sleep', svgI('sleep') + ' Sleep plan']].map(([k, l]) => `<button class="${S.ins === k ? 'on' : ''}" data-act="ins" data-v="${k}">${l}</button>`).join('')}</div>`;
   return seg + (S.ins === 'trends' ? trendsView(kid) : sleepView(kid));
 }
 
@@ -835,7 +835,7 @@ function settingsView(kid) {
        <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Disconnect</button></div>`
     : `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`;
   return `<div class="card">${hd('kids', '#f3b815', 'Kids')}<div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
-    <button class="btn ghost block" style="margin-top:8px" data-act="kid-edit">+ Add a child</button></div>
+    <button class="btn block" style="margin-top:8px" data-act="kid-edit">+ Add a child</button></div>
   <div class="card">${hd('sync', 'var(--c-bottle)', 'Sync between phones')}${syncBody}</div>
   <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
@@ -864,15 +864,14 @@ function toast(msg, undo) {
 // Time: a row of day chips (Today, Yesterday, …) + an iOS time wheel. The hidden input holds the value.
 const hhmm = ms => toInput(ms).slice(11, 16);
 function tpickInner(id, ms) {
-  const d0 = sod(Date.now()), rd = sod(ms), days = [];
-  for (let i = 0; i < 7; i++) days.push(addDays(d0, -i));
-  if (!days.includes(rd)) days.push(rd);
-  const lbl = d => d === d0 ? 'Today' : d === addDays(d0, -1) ? 'Yesterday' : d > d0 ? 'Tomorrow' : new Date(d).toLocaleDateString([], { weekday: 'short' }) + ' ' + new Date(d).getDate();
-  return `<div class="tsel"><select class="tday" data-change="ttime" aria-label="Day">${days.map(d => `<option value="${d}" ${d === rd ? 'selected' : ''}>${lbl(d)}</option>`).join('')}</select></div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
+  const d0 = sod(Date.now()), rd = sod(ms);
+  const lbl = d => d === d0 ? 'Today' : d === addDays(d0, -1) ? 'Yesterday' : d > d0 ? 'Tomorrow' : new Date(d).toLocaleDateString([], { weekday: 'long' });
+  const sub = new Date(rd).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return `<div class="tnav"><button type="button" class="tn-ar" data-act="tstep" data-d="-1" aria-label="Earlier day">‹</button><div class="tday" data-d="${rd}"><b>${lbl(rd)}</b><span>${sub}</span></div><button type="button" class="tn-ar" data-act="tstep" data-d="1" ${rd >= d0 ? 'disabled' : ''} aria-label="Later day">›</button></div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
 }
 const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><div class="tpick" data-for="${id}">${tpickInner(id, ms)}</div><input type="hidden" id="${id}" value="${toInput(ms)}"></div>`;
 function tpickSync(box) {
-  const day = +$('.tday', box).value, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
+  const day = +$('.tday', box).dataset.d, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
   const d = new Date(day); d.setHours(h || 0, m || 0, 0, 0); $('#' + box.dataset.for).value = toInput(d.getTime());
 }
 function setTime(id, ms) { const box = $(`.tpick[data-for="${id}"]`); $('#' + id).value = toInput(ms); if (box) box.innerHTML = tpickInner(id, ms); }
@@ -1106,7 +1105,7 @@ function saveSheet() {
 /* ---------------- actions ---------------- */
 const ACT = {
   ins(el) { S.ins = el.dataset.v; LS.set('ins', S.ins); render(); },
-  tab(el) { if (el.dataset.ins) { S.ins = el.dataset.ins; LS.set('ins', S.ins); } S.tab = el.dataset.tab; LS.set('tab', S.tab); if (S.tab === 'history') { S.histDay = sod(Date.now()); S.calMonth = null; } render(); window.scrollTo(0, 0); },
+  tab(el) { if (el.dataset.ins) { S.ins = el.dataset.ins; LS.set('ins', S.ins); } S.tab = el.dataset.tab; LS.set('tab', S.tab); if (S.tab === 'insights' && !el.dataset.ins) S.ins = 'trends'; if (S.tab === 'history') { S.histDay = sod(Date.now()); S.calMonth = null; } render(); window.scrollTo(0, 0); },
   dock(el) {
     const k = el.dataset.k, from = SH && SH.menu;
     if (k === 'more') return SHEETS.more();
@@ -1163,6 +1162,11 @@ const ACT = {
     if (rec.updated) { SHEETS.bottle({ ...rec, oz, start, milk }); } else SHEETS.bottle(null, { oz, milk, start });
     if (note) { $('#fNote').value = note; $('.addnote').hidden = true; $('#noteWrap').hidden = false; }
     if (from) { SH.from = from; $('#sheetBack').hidden = false; }
+  },
+  tstep(el) {
+    const box = el.closest('.tpick'), id = box.dataset.for, cur = fromInput($('#' + id).value);
+    const nd = Math.min(addDays(sod(cur), +el.dataset.d), sod(Date.now())), d = new Date(nd), c = new Date(cur);
+    d.setHours(c.getHours(), c.getMinutes(), 0, 0); setTime(id, d.getTime());
   },
   tday(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); tpickSync(el.closest('.tpick')); },
   seg(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); if (SH && SH.type === 'bottle') updBottle(); },
