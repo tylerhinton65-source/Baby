@@ -484,3 +484,34 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 :root[data-look="day"] .sync-dot i{box-shadow:0 0 0 2px #10183a}
 .w-next .nx{margin-top:7px}
 .w-next .nx b{font-size:16px}
+
+/* ---- v2.5 ---- */
+/* bolder widget titles */
+.w .k,.sec-h h3{font-size:12px;font-weight:900;letter-spacing:.09em}
+/* recent: soft gradient so it differs from the awake card */
+.w-recent{background:linear-gradient(170deg,rgba(255,255,255,.10),rgba(255,255,255,.03) 60%,rgba(120,150,255,.06))}
+:root[data-look="day"] .w-recent{background:linear-gradient(170deg,#f7f9fd 0%,#eaeff8 55%,#e1e7f4 100%)}
+:root[data-theme="light"]:not([data-look="day"]) .w-recent{background:linear-gradient(170deg,#ffffff,#f1f3f8)}
+/* wake up: yellow sun */
+.wbtn .sun{display:inline-grid;width:18px;height:18px;color:#f3b815;filter:drop-shadow(0 0 4px rgba(243,184,21,.6))}
+.wbtn .sun .svi{width:18px;height:18px}
+/* vs-usual chips */
+.dl{display:inline-block;margin-top:3px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.1)}
+.dl.up{color:#7ee2a0} .dl.down{color:#ffb08a} .dl.eq{color:rgba(255,255,255,.7)}
+/* other parent's latest log */
+.other{display:flex;align-items:center;gap:9px;width:calc(100% - 8px);margin:0 4px 6px;padding:7px 10px;border-radius:14px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:13.5px;color:var(--ink);text-align:left}
+.other .by{flex:none}
+/* swipe actions */
+[data-swipe] .item{background:transparent;touch-action:pan-y}
+[data-swipe]{overflow:hidden}
+.item[data-reveal]{border-radius:14px}
+.item[data-reveal="repeat"]{box-shadow:-200px 0 0 0 color-mix(in srgb,var(--c-diaper) 25%,transparent)}
+.item[data-reveal="delete"]{box-shadow:200px 0 0 0 color-mix(in srgb,var(--bad) 25%,transparent)}
+.item.armed[data-reveal="repeat"]{box-shadow:-200px 0 0 0 color-mix(in srgb,var(--c-diaper) 55%,transparent)}
+.item.armed[data-reveal="delete"]{box-shadow:200px 0 0 0 color-mix(in srgb,var(--bad) 55%,transparent)}
+.swipehint{font-size:11.5px;color:var(--sub);text-align:center;margin:4px 0 2px;font-weight:600}
+#toast{display:flex;align-items:center;gap:10px}
+#toast[hidden]{display:none}
+.undo{background:rgba(0,0,0,.2);color:inherit;font-weight:900;padding:5px 12px;border-radius:99px}
+[data-swipe]{padding:0 8px;margin:0 -8px}
+.tl[data-swipe]::before{left:31px}

@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.4.0'; // keep in sync with version.json
+const APP_VERSION = '2.5.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -505,7 +505,7 @@ function sleepWidget(kid, p) {
   if (running) {
     return `<div class="w w-sleep asleep" data-act="add" data-type="sleep"><div class="k">${running.night ? 'Asleep' : 'Napping'}</div>
       <div class="v"><span data-since="${running.start}"></span></div><div class="s">since ${fmtTime(running.start)}</div>
-      <button class="wbtn" data-act="end-sleep" data-id="${running.id}">${svgI('wake')} Wake up</button></div>`;
+      <button class="wbtn" data-act="end-sleep" data-id="${running.id}" style="--tc:var(--c-wake)"><span class="sun">${svgI('wake')}</span> Wake up</button></div>`;
   }
   const done = sl.filter(e => e.end).sort((a, b) => a.end - b.end), lastSleep = done[done.length - 1];
   const lastWake = [...list].reverse().find(e => e.type === 'wake');
@@ -532,12 +532,41 @@ function fedWidget(kid) {
 }
 
 // Compact "today" strip: food and naps only.
+// Intake (oz-equivalent) and nap time from midnight up to the same clock time, for "vs usual".
+function soFar(kid, d0, upto) {
+  const end = d0 + upto, now = Date.now(); let oz = 0, nap = 0;
+  for (const e of evs(kid.id)) {
+    if (e.type === 'sleep' && !e.night) { const a = Math.max(e.start, d0), b2 = Math.min(e.end || now, end); if (b2 > a) nap += b2 - a; continue; }
+    if (e.start < d0 || e.start >= end) continue;
+    if (e.type === 'bottle') oz += +e.oz || 0; else if (e.type === 'food') oz += ozEq(calOf(e, kid), kid);
+  }
+  return { oz, nap };
+}
+function vsUsual(kid) {
+  const now = Date.now(), d0 = sod(now), upto = now - d0, past = [];
+  for (let i = 1; i <= 7; i++) { const d = addDays(d0, -i); if (evs(kid.id).some(e => e.start >= d && e.start < addDays(d, 1) && (e.type === 'bottle' || e.type === 'food'))) past.push(soFar(kid, d, upto)); }
+  if (past.length < 3) return null;
+  const cur = soFar(kid, d0, upto), avg = k => past.reduce((x, p) => x + p[k], 0) / past.length;
+  return { oz: cur.oz - avg('oz'), nap: cur.nap - avg('nap') };
+}
+const delta = (v, txt, small) => Math.abs(v) < small ? `<span class="dl eq">≈ usual</span>` : `<span class="dl ${v > 0 ? 'up' : 'down'}">${v > 0 ? '↑' : '↓'} ${txt} vs usual</span>`;
 function todayStrip(kid, t) {
-  const nurse = t.nurseN ? ` · ${t.nurseN} nurse` : '';
+  const nurse = t.nurseN ? ` · ${t.nurseN} nurse` : '', vu = vsUsual(kid);
+  const dOz = vu ? delta(vu.oz, vol(Math.abs(vu.oz), kid), 0.5) : '', dNap = vu ? delta(vu.nap, fmtDur(Math.abs(vu.nap)), 10 * M) : '';
   return `<div class="w w-today" data-act="tab" data-tab="insights" data-ins="trends"><div class="k">Today's summary</div><div class="tg">
-    <div class="tc">${tileI('bottle', 'pop')}<div><b>≈ ${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small></div></div>
-    <div class="tc">${tileI('sleep', 'pop')}<div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small></div></div>
+    <div class="tc">${tileI('bottle', 'pop')}<div><b>${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small>${dOz}</div></div>
+    <div class="tc">${tileI('sleep', 'pop')}<div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small>${dNap}</div></div>
   </div></div>`;
+}
+
+// "Lauren logged a diaper 5m ago" — the latest thing the other parent logged in the last hour.
+function otherNote(kid) {
+  const me = (Sync.cfg.by || '').trim().toLowerCase(), now = Date.now();
+  if (!me) return '';
+  const e = [...evs(kid.id)].reverse().find(x => x.by && x.by.trim().toLowerCase() !== me && (x.updated || x.start) > now - H);
+  if (!e) return '';
+  const what = { bottle: 'a bottle', nurse: 'a nursing feed', food: 'food', diaper: 'a diaper', sleep: e.end ? 'a sleep' : 'a sleep start', pump: 'a pump', bath: 'a bath', wake: 'the wake-up' }[e.type] || 'something';
+  return `<button class="other" data-act="edit" data-id="${e.id}"><span class="by">${esc(e.by.trim()[0].toUpperCase())}</span><span><b>${esc(e.by.trim())}</b> logged ${what} · ${ago(e.updated || e.start)}</span></button>`;
 }
 
 // "Next up" widget: when the next nap / wake / feed is likely, in plain words.
@@ -608,7 +637,7 @@ function todayView(kid) {
   }
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
   const topId = todays[0] && todays[0].id, fresh = S.lastTop && topId !== S.lastTop; S.lastTop = topId;
-  html += `<section class="recent w-recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div><div class="tl ${fresh ? 'fresh' : ''}">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Log</b> button below to add something.</p>'}</div></section>`;
+  html += `<section class="recent w-recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div>${otherNote(kid)}<div class="tl ${fresh ? 'fresh' : ''}" data-swipe="1">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Log</b> button below to add something.</p>'}</div>${todays.length ? '<p class="swipehint">Swipe right to log again · left to delete</p>' : ''}</section>`;
   return html;
 }
 
@@ -646,7 +675,7 @@ function historyView(kid) {
     <div class="stat"><b>${fmtDur(t.napMs)}</b><span>${t.naps} naps</span></div>
     <div class="stat"><b>${fmtDur(t.nightMs)}</b><span>night sleep</span></div>
   </div></div>
-  <div class="card"><div class="list">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day. Tap + Add.</p>'}</div>
+  <div class="card"><div class="list" data-swipe="1">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day. Tap + Add.</p>'}</div>
   ${list.length ? '<p class="note" style="margin:8px 0 0">Tap any entry to change or delete it.</p>' : ''}</div>`;
 }
 
@@ -771,7 +800,12 @@ function openSheet(html, state) {
   $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
 }
 function closeSheet() { $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 2200); }
+let UNDO = null;
+function toast(msg, undo) {
+  const t = $('#toast'); UNDO = undo || null;
+  t.innerHTML = esc(msg) + (undo ? ' <button class="undo" data-act="undo">Undo</button>' : ''); t.hidden = false;
+  clearTimeout(t._t); t._t = setTimeout(() => { t.hidden = true; UNDO = null; }, undo ? 5000 : 2200);
+}
 const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><input type="datetime-local" id="${id}" value="${toInput(ms)}"></div>`;
 const noteField = v => `<div class="field"><label>Note</label><textarea id="fNote" placeholder="Optional">${esc(v || '')}</textarea></div>`;
 const actions = (rec, saveLabel = 'Save') => `<div class="actions">${rec && rec.updated ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet">${saveLabel}</button></div>`;
@@ -1035,6 +1069,7 @@ const ACT = {
   'cal-day'(el) { S.histDay = +el.dataset.d; render(); },
   edit(el) { const r = Store.recs.get(el.dataset.id); if (r) SHEETS[r.type]({ ...r, segs: r.segs ? r.segs.map(s => ({ ...s })) : undefined, items: r.items ? r.items.map(i => ({ ...i })) : undefined }); },
   'close-sheet'() { closeSheet(); },
+  undo() { const f = UNDO; UNDO = null; $('#toast').hidden = true; if (f) f(); },
   'save-sheet'() { saveSheet(); },
   'del-rec'() { if (!confirm('Delete this entry?')) return; const r = Store.recs.get(SH.rec.id); if (r) Store.remove(r); closeSheet(); toast('Deleted'); },
   'end-sleep'(el) { const r = Store.recs.get(el.dataset.id); if (!r) return; r.end = Date.now(); Store.save(r); toast(`Slept ${fmtDur(r.end - r.start)}`); },
@@ -1174,7 +1209,7 @@ const CHANGE = {
   }
 };
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled || el._noclick) return;
   const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el, e); }
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el); });
@@ -1196,6 +1231,41 @@ document.addEventListener('input', e => { if (e.target.id === 'fOz') updBottle()
     else { sh.style.transform = ''; setTimeout(() => sh.style.transition = '', 200); }
   };
   sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
+})();
+
+// Recent list: swipe left = delete (with Undo), swipe right = log the same thing again now.
+const REPEATABLE = ['bottle', 'food', 'diaper', 'pump', 'bath'];
+function repeatRec(id) {
+  const r = Store.recs.get(id); if (!r) return;
+  if (!REPEATABLE.includes(r.type)) return toast('Use + Log for ' + TYPES[r.type].label.toLowerCase());
+  const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.start = Date.now(); delete c.updated; delete c.by; delete c.note; delete c.end;
+  Store.save(c); toast(`Logged ${TYPES[r.type].label.toLowerCase()} again`, () => Store.remove(Store.recs.get(c.id)));
+}
+function deleteRec(id) {
+  const r = Store.recs.get(id); if (!r) return;
+  Store.remove(r); toast(`Deleted ${TYPES[r.type].label.toLowerCase()}`, () => { const x = Store.recs.get(id); if (x) { x.deleted = false; Store.save(x); } });
+}
+(function listSwipe() {
+  let it = null, x0 = 0, y0 = 0, dx = 0, mode = null;
+  document.addEventListener('touchstart', e => {
+    const el = e.target.closest('[data-swipe] .item'); if (!el || e.touches.length !== 1) { it = null; return; }
+    it = el; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; mode = null;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!it) return; const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (!mode) { if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.4) mode = 'x'; else if (Math.abs(my) > 10) { it = null; return; } }
+    if (mode !== 'x') return; e.preventDefault(); dx = mx;
+    it.style.transition = 'none'; it.style.transform = `translateX(${dx}px)`;
+    it.dataset.reveal = dx > 0 ? 'repeat' : 'delete'; it.classList.toggle('armed', Math.abs(dx) > 90);
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (!it || mode !== 'x') { it = null; return; }
+    const el = it, id = el.dataset.id, go = Math.abs(dx) > 90; it = null;
+    el.style.transition = 'transform .2s ease-out'; el.style.transform = go && dx < 0 ? 'translateX(-110%)' : '';
+    el._noclick = true; setTimeout(() => { el._noclick = false; }, 300);
+    if (go) setTimeout(() => dx > 0 ? repeatRec(id) : deleteRec(id), dx < 0 ? 180 : 0);
+    setTimeout(() => { el.classList.remove('armed'); delete el.dataset.reveal; }, 220);
+  });
 })();
 
 /* ---------------- ticking, theme, sync dot ---------------- */
