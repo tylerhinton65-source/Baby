@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.8.0'; // keep in sync with version.json
+const APP_VERSION = '1.9.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -486,7 +486,7 @@ function sleepWidget(kid, p) {
   let sub = '';
   if (p.state === 'nowake') sub = `<span class="lnk" data-act="add" data-type="wake">Log wake-up ›</span>`;
   else if (p.state === 'done') sub = `bedtime was ${fmtTime(p.bed.start)}`;
-  else if (p.next) { const nm = p.next.kind === 'bed' ? 'Bedtime' : 'Next nap'; sub = p.next.overdue ? `${nm}: <b>now-ish</b>` : `${nm} <b>${fmtTime(p.next.start)}</b>`; }
+  else if (lastSleep && awake === lastSleep.end) sub = `woke ${fmtTime(awake)} · ${lastSleep.night ? 'night' : 'nap'} was ${fmtDur(lastSleep.end - lastSleep.start)}`;
   return `<div class="w w-sleep" data-act="add" data-type="sleep"><div class="k">Awake for</div>
     <div class="v">${awake ? `<span data-since="${awake}"></span>` : '—'}</div><div class="s">${sub || (awake ? 'since ' + fmtTime(awake) : 'log a sleep to start')}</div>
     <span class="wbtn ghost">😴 Start sleep</span></div>`;
@@ -513,10 +513,45 @@ function todayStrip(kid, t) {
   </div></div>`;
 }
 
+// "Next up" widget: when the next nap / wake / feed is likely, in plain words.
+function feedGuess(kid) {
+  const now = Date.now(), feeds = evs(kid.id).filter(e => e.type === 'bottle' || e.type === 'nurse');
+  const times = []; for (const e of feeds) { const t = e.start; if (!times.length || t - times[times.length - 1] > 45 * M) times.push(t); else times[times.length - 1] = t; }
+  const nights = sleepsOf(kid).filter(e => e.night);
+  const gaps = [];
+  for (let i = 1; i < times.length; i++) {
+    const a = times[i - 1], b = times[i]; if (b < now - 4 * D) continue;
+    if (b - a < 45 * M || b - a > 6 * H || nights.some(n => n.start < b && (n.end || now) > a)) continue;
+    gaps.push(b - a);
+  }
+  const m = ageMonths(kid), def = (m < 1 ? 2.5 : m < 3 ? 3 : m < 6 ? 3.5 : 4) * H;
+  const med = median(gaps), w = gaps.length / (gaps.length + 3), gap = med == null ? def : def * (1 - w) + med * w;
+  const lf = [...evs(kid.id)].reverse().find(e => ['nurse', 'bottle', 'food'].includes(e.type));
+  if (!lf) return null;
+  const at = lf.type === 'nurse' && lf.end ? lf.end : lf.start;
+  return { at: at + gap, gap };
+}
+function nextUpWidget(kid, p) {
+  const now = Date.now(), name = esc(kid.name), lines = [];
+  const when = t => t - now < 2 * M ? 'now' : `in <b>${fmtDur(t - now)}</b> · ~${fmtTime(t)}`;
+  if (p.state === 'night') lines.push(['😴', `${name} is down for the night`, `asleep since ${fmtTime(p.running.start)}`]);
+  else if (p.state === 'napping') { const it = (p.items || []).find(i => i.running); if (it) lines.push(['☀️', `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : 'in ' + fmtDur(it.end - now)}`, `around ${fmtTime(it.end)}`]); }
+  else if (p.state === 'awake' && p.next) {
+    const nm = p.next.kind === 'bed' ? 'bedtime' : 'a nap';
+    lines.push(['😴', p.next.overdue ? `${name} is ready for ${nm} now` : `${name} is due for ${nm} in ${fmtDur(p.next.start - now)}`, p.next.overdue ? `window opened ${fmtTime(p.next.start)}` : `around ${fmtTime(p.next.start)}`]);
+  } else if (p.state === 'nowake') lines.push(['☀️', 'Log when he woke up', 'to start today\'s nap predictions']);
+  if (p.state !== 'night') {
+    const f = feedGuess(kid);
+    if (f) lines.push(['🍼', f.at - now <= 15 * M ? (f.at < now ? `${name} may be hungry now` : `${name} may be hungry soon`) : `Next feed in about ${fmtDur(f.at - now)}`, `usually every ${fmtDur(f.gap)} · ~${fmtTime(f.at)}`]);
+  }
+  if (!lines.length) return '';
+  return `<div class="w w-next" data-act="tab" data-tab="insights" data-ins="sleep"><div class="k">Next up</div>${lines.map(([ic, a, b]) => `<div class="nx"><span class="ti">${ic}</span><div><b>${a}</b><small>${b}</small></div></div>`).join('')}</div>`;
+}
+
 function todayView(kid) {
   const now = Date.now(), t = dayTotals(kid, sod(now)), p = predict(kid), list = evs(kid.id);
   const runNurse = list.find(e => e.type === 'nurse' && !e.end);
-  let html = `<div class="wrow">${sleepWidget(kid, p)}${fedWidget(kid)}</div>`;
+  let html = nextUpWidget(kid, p) + `<div class="wrow">${sleepWidget(kid, p)}${fedWidget(kid)}</div>`;
   html += todayStrip(kid, t);
   if (runNurse) {
     const side = (runNurse.segs.find(s => !s.end) || {}).side;

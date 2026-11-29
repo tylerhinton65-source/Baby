@@ -319,3 +319,37 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 .lrow b{display:block;font-size:16px;font-weight:900}
 .lrow small{display:block;font-size:12.5px;color:var(--sub);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lrow .chev{font-size:24px;font-weight:700;color:var(--sub)}
+
+/* ---- v1.9: "next up" widget + one icon language everywhere (tinted squircles) ---- */
+.w-next{margin-bottom:10px;padding:12px 14px;cursor:pointer;--wb:rgba(255,214,102,.28);color:#fff;
+  background:radial-gradient(70% 120% at 100% 0%,rgba(255,214,102,.22),transparent 60%),linear-gradient(160deg,rgba(74,52,140,.9),rgba(44,30,96,.9))}
+.w-next .k{color:#ffd666;opacity:.95}
+.nx{display:flex;align-items:center;gap:11px;margin-top:8px}
+.nx b{display:block;font-size:15.5px;font-weight:900;line-height:1.2}
+.nx b b,.nx small b{display:inline}
+.nx small{display:block;font-size:12.5px;font-weight:650;opacity:.75}
+.nx .ti{width:36px;height:36px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:18px;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+
+/* the squircle icon: tinted fill + soft ring of the item's color */
+.ic,.lrow .ti,.tc .ti{border-radius:13px;background:color-mix(in srgb,var(--tc) 26%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tc) 55%,transparent)}
+.ic{width:42px;height:42px;font-size:20px}
+:root[data-theme="light"] .ic,:root[data-theme="light"] .lrow .ti{background:color-mix(in srgb,var(--tc) 16%,#fff)}
+
+/* log menu rows: no edge stripe; a soft wash of color from the icon side instead */
+.lrow{box-shadow:none;border:1px solid var(--line);background:linear-gradient(90deg,color-mix(in srgb,var(--tc) 14%,transparent),transparent 60%),var(--soft)}
+.lrow .chev{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:18px;background:rgba(255,255,255,.07)}
+
+/* feed switcher + one-tap picks: same squircle language instead of solid UNO tiles */
+.fsw button,:root:not([data-theme="fun"]) .fsw button{background:var(--soft);border:1px solid var(--line);color:var(--ink);text-shadow:none;box-shadow:none;gap:5px;padding:8px 2px 9px}
+.fsw button span{width:40px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:color-mix(in srgb,var(--tc) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tc) 45%,transparent)}
+.fsw button.on,:root:not([data-theme="fun"]) .fsw button.on{background:color-mix(in srgb,var(--tc) 22%,var(--soft));border:1.5px solid color-mix(in srgb,var(--tc) 70%,transparent);color:var(--ink);box-shadow:0 0 16px color-mix(in srgb,var(--tc) 25%,transparent);text-shadow:none}
+.fsw button.on span{background:color-mix(in srgb,var(--tc) 45%,transparent)}
+.qp,:root:not([data-theme="fun"]) .qp{color:var(--ink);text-shadow:none;border:1.5px solid color-mix(in srgb,var(--tc) 55%,transparent);box-shadow:none;background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 24%,transparent),color-mix(in srgb,var(--tc) 8%,transparent)),var(--soft)}
+.qp b,:root:not([data-theme="fun"]) .qp b{color:var(--ink)} .qp span{color:var(--sub);opacity:1}
+.qp:active{transform:scale(.97)}
+/* diaper choices, nap/side toggles */
+.bigbtn{border:1.5px solid var(--line)} .bigbtn.on{border-color:var(--accent)}
+.bigbtn .e{width:46px;height:40px;border-radius:13px;display:grid;place-items:center;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px var(--line)}
+/* tab bar: active tab icon sits in a squircle */
+#tabs button:not(.addb) span{width:40px;height:32px;border-radius:11px;display:grid;place-items:center;font-size:20px}
+#tabs button.on:not(.addb) span{transform:none;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
