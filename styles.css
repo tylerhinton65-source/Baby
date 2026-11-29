@@ -301,3 +301,21 @@ body.has-dock #toast{bottom:calc(env(safe-area-inset-bottom) + 176px)}
 #dock .qa.dk .oval span{transform:none;font-size:20px}
 :root[data-theme="light"] #dock{background:linear-gradient(160deg,rgba(72,66,100,.92),rgba(40,36,64,.94))}
 :root[data-theme="light"] #tabs{border-top-color:transparent}
+
+/* ---- v1.8: no dock; one tab bar with a big + Log button; vertical log menu ---- */
+#dock{display:none}
+body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
+#tabs{align-items:flex-end}
+#tabs .addb{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:900;color:var(--ink);min-width:72px;margin-top:-26px}
+#tabs .addb i{font-style:normal;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;font-size:36px;font-weight:700;line-height:1;color:#fff;
+  background:radial-gradient(80% 80% at 30% 20%,#a58bff,transparent 70%),linear-gradient(150deg,#7b5cff,#1f74dc);
+  border:3px solid var(--bg);box-shadow:0 0 0 1px rgba(255,255,255,.25) inset,0 6px 18px rgba(91,70,230,.55),0 0 26px rgba(123,92,255,.45)}
+#tabs .addb:active i{transform:scale(.94)}
+.lmenu{display:flex;flex-direction:column;gap:8px}
+.lrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:18px;background:var(--soft);border:1px solid var(--line);box-shadow:inset 4px 0 0 var(--tc)}
+.lrow:active{transform:scale(.985);background:color-mix(in srgb,var(--tc) 18%,var(--soft))}
+.lrow .ti{width:42px;height:42px;flex:none;border-radius:13px;display:grid;place-items:center;font-size:21px;background:color-mix(in srgb,var(--tc) 28%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tc) 55%,transparent)}
+.lrow .lt2{flex:1}
+.lrow b{display:block;font-size:16px;font-weight:900}
+.lrow small{display:block;font-size:12.5px;color:var(--sub);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .chev{font-size:24px;font-weight:700;color:var(--sub)}

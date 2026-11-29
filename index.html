@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.7.0">
+<link rel="stylesheet" href="styles.css?v=1.8.0">
 </head>
 <body>
 <div id="app">
@@ -25,8 +25,8 @@
   <nav id="tabs">
     <button data-act="tab" data-tab="today"><span>🏠</span>Today</button>
     <button data-act="tab" data-tab="history"><span>📋</span>History</button>
-    <button data-act="tab" data-tab="sleep"><span>🌙</span>Sleep</button>
-    <button data-act="tab" data-tab="trends"><span>📈</span>Trends</button>
+    <button class="addb" data-act="dock" data-k="more" aria-label="Log something"><i>+</i>Log</button>
+    <button data-act="tab" data-tab="insights"><span>📈</span>Insights</button>
     <button data-act="tab" data-tab="settings"><span>⚙️</span>Settings</button>
   </nav>
 </div>
@@ -38,6 +38,6 @@
   </div>
 </div>
 <div id="toast" hidden></div>
-<script src="app.js?v=1.7.0"></script>
+<script src="app.js?v=1.8.0"></script>
 </body>
 </html>

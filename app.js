@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.7.0'; // keep in sync with version.json
+const APP_VERSION = '1.8.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -220,7 +220,7 @@ const GHS = {
 };
 
 /* ---------------- app state ---------------- */
-const S = { tab: LS.get('tab', 'today'), kid: LS.get('kid', null), histDay: sod(Date.now()), trend: 7 };
+const S = { tab: ({ sleep: 'insights', trends: 'insights' })[LS.get('tab', 'today')] || LS.get('tab', 'today'), ins: LS.get('ins', 'sleep'), kid: LS.get('kid', null), histDay: sod(Date.now()), trend: 7 };
 const sheetOpen = () => !$('#sheetWrap').hidden;
 
 const TYPES = {
@@ -235,9 +235,6 @@ const TYPES = {
 };
 const QUICK = ['nurse', 'bottle', 'food', 'pump', 'diaper', 'sleep', 'bath'];
 const FEEDS = ['nurse', 'bottle', 'food', 'pump'];
-// Home screen: quick-log buttons that stay above the tab bar.
-const DOCK = [['feed', '🍼', 'Feed', 'var(--c-bottle)'], ['sleep', '😴', 'Sleep', 'var(--c-sleep)'], ['diaper', '🧷', 'Diaper', 'var(--c-diaper)'], ['pump', '💧', 'Pump', 'var(--c-pump)'], ['more', '➕', 'More', 'var(--c-bath)']];
-const dockHtml = () => `<nav id="dock">${DOCK.map(([k, ic, l, c]) => `<button class="qa dk" style="--tc:${c}" data-act="dock" data-k="${k}"><span class="oval"><span>${ic}</span></span>${l}</button>`).join('')}</nav>`;
 // Row of feed types at the top of a new feed, so you can switch between them.
 const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t === cur ? 'on' : ''}" style="--tc:${TYPES[t].color}" data-act="feed-switch" data-type="${t}"><span>${TYPES[t].icon}</span>${TYPES[t].label}</button>`).join('')}</div>`;
 const icon = type => `<span class="ic" style="--tc:${TYPES[type].color}">${TYPES[type].icon}</span>`;
@@ -458,12 +455,11 @@ function render() {
   const kid = curKid();
   $('#tabs').style.display = kid ? '' : 'none';
   $('#top').style.visibility = kid ? '' : 'hidden';
-  if (!kid) { document.body.classList.remove('has-dock'); $('#view').innerHTML = welcomeView(); renderSyncDot(); return; }
+  if (!kid) { $('#view').innerHTML = welcomeView(); renderSyncDot(); return; }
   $('#kidChip').innerHTML = `<span class="av">${esc(kid.emoji || '👶')}</span><span>${esc(kid.name)}<small>${ageText(kid)}${kids().length > 1 ? ' · switch ▾' : ''}</small></span>`;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-  const v = { today: todayView, history: historyView, sleep: sleepView, trends: trendsView, settings: settingsView }[S.tab] || todayView;
+  const v = { today: todayView, history: historyView, insights: insightsView, settings: settingsView }[S.tab] || todayView;
   $('#view').innerHTML = v(kid);
-  document.body.classList.toggle('has-dock', v === todayView);
   renderSyncDot(); tick();
 }
 
@@ -511,7 +507,7 @@ function fedWidget(kid) {
 // Compact "today" strip: food and naps only.
 function todayStrip(kid, t) {
   const nurse = t.nurseN ? ` · ${t.nurseN} nurse` : '';
-  return `<div class="w w-today" data-act="tab" data-tab="trends"><div class="k">Today</div><div class="tg">
+  return `<div class="w w-today" data-act="tab" data-tab="insights" data-ins="trends"><div class="k">Today</div><div class="tg">
     <div class="tc"><span class="ti" style="--tc:var(--c-bottle)">🍼</span><div><b>≈ ${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small></div></div>
     <div class="tc"><span class="ti" style="--tc:var(--c-sleep)">😴</span><div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small></div></div>
   </div></div>`;
@@ -527,8 +523,7 @@ function todayView(kid) {
     html += `<div class="card active"><div class="row between"><div><h3 style="margin:0 0 4px">Nursing ${side ? '· ' + (side === 'L' ? 'Left' : 'Right') : '· paused'}</h3><div class="big timer" data-nurse="${runNurse.id}"></div></div><button class="btn" data-act="add" data-type="nurse">Open</button></div></div>`;
   }
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
-  html += `<div class="card"><div class="row between"><h3 style="margin:0">Recent</h3><button class="btn ghost sm" data-act="tab" data-tab="history">All</button></div><div class="list">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today.</p>'}</div></div>`;
-  html += dockHtml();
+  html += `<div class="card"><div class="row between"><h3 style="margin:0">Recent</h3><button class="btn ghost sm" data-act="tab" data-tab="history">All</button></div><div class="list">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Log</b> button below to add something.</p>'}</div></div>`;
   return html;
 }
 
@@ -658,6 +653,12 @@ function trendsView(kid) {
   <div class="card"><h3>Baths</h3><p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} in the last ${n} days</p></div>`;
 }
 
+// Sleep plan + trends share one tab.
+function insightsView(kid) {
+  const seg = `<div class="seg" style="margin-bottom:12px">${[['sleep', '🌙 Sleep plan'], ['trends', '📈 Trends']].map(([k, l]) => `<button class="${S.ins === k ? 'on' : ''}" data-act="ins" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return seg + (S.ins === 'trends' ? trendsView(kid) : sleepView(kid));
+}
+
 function settingsView(kid) {
   const c = Sync.cfg, ks = kids(), fs = foods();
   const status = `<p class="small muted" style="margin:0 0 10px">${Sync.err ? `<span style="color:var(--bad)">${esc(Sync.err)}</span>` : c.lastSync ? 'Last synced ' + ago(c.lastSync) : 'Not synced yet'}${Sync.queue.size ? ` · ${Sync.queue.size} waiting to upload` : ''}</p>`;
@@ -728,6 +729,26 @@ function amountField(oz) {
 }
 const milkName = m => m === 'breast' ? 'Breast milk' : m === 'mixed' ? 'Mixed' : 'Formula';
 
+// Vertical list of everything you can log, each row with a hint about the last one.
+function logMenu(past) {
+  const kid = curKid(), list = evs(kid.id), now = Date.now();
+  const last = ts => [...list].reverse().find(e => ts.includes(e.type));
+  const lf = last(['nurse', 'bottle', 'food']), ld = last(['diaper']), lp = last(['pump']), lfo = last(['food']), lb = last(['bath']);
+  const run = sleepsOf(kid).find(e => !e.end), wk = morningWake(kid, sod(now));
+  const rows = past ? [['diaper'], ['bottle'], ['nurse'], ['food'], ['sleep'], ['pump'], ['bath'], ['wake']].map(([t]) => [t, TYPES[t].label, ''])
+    : [['diaper', 'Diaper', ld ? 'last ' + ago(ld.start) : 'wet, dirty or both'],
+       ['feed', 'Feed', lf ? `last fed ${ago(lf.type === 'nurse' && lf.end ? lf.end : lf.start)} · ${TYPES[lf.type].label.toLowerCase()}` : 'bottle, nursing or food'],
+       ['sleep', run ? 'Sleep · end it' : 'Sleep', run ? 'asleep ' + fmtDur(now - run.start) : 'start a nap or log a past one'],
+       ['pump', 'Pump', lp ? `last ${vol(+lp.oz || 0, kid)} · ${ago(lp.start)}` : 'log pumped milk'],
+       ['food', 'Solid food', lfo ? 'last ' + ago(lfo.start) : 'pouches, purees, meals'],
+       ['bath', 'Bath', lb ? (Math.floor((now - lb.start) / D) ? Math.floor((now - lb.start) / D) + ' days ago' : 'today') : ''],
+       ['wake', 'Woke up for the day', wk ? 'today at ' + fmtTime(wk) : 'starts today\'s nap predictions']];
+  return `<div class="lmenu">${rows.map(([t, l, sub]) => {
+    const ty = TYPES[t === 'feed' ? 'bottle' : t], act = t === 'feed' ? 'data-act="dock" data-k="feed"' : `data-act="add" data-type="${t}"${past ? ' data-past="1"' : ''}`;
+    return `<button class="lrow" style="--tc:${ty.color}" ${act}><span class="ti">${t === 'feed' ? '🍼' : ty.icon}</span><span class="lt2"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">›</span></button>`;
+  }).join('')}</div>`;
+}
+
 const SHEETS = {
   bottle(rec) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'bottle');
@@ -791,9 +812,7 @@ const SHEETS = {
       <div class="field"><label>Side</label><div class="seg" id="fSide">${[['L', 'Left'], ['R', 'Right'], ['B', 'Both']].map(([k, l]) => `<button class="${(r.side || 'B') === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
       ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'pump' });
   },
-  more() {
-    openSheet(`<h2>Log something</h2><div class="grid">${[...QUICK, 'wake'].map(t => tile(t, '')).join('')}</div>`, { menu: 'more' });
-  },
+  more() { openSheet(`<h2>What are you logging?</h2>${logMenu(false)}`, { menu: 'more' }); },
   bath(rec) {
     const r = rec || newEvent('bath');
     openSheet(`${title('bath', !!rec)}${timeField('fTime', r.start)}${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bath' });
@@ -830,7 +849,7 @@ const SHEETS = {
       ${noteField('')}${actions(null)}`, { rec: r, type: 'nurse', manual: true });
   },
   pick() {
-    openSheet(`<h2>Add to ${S.addBase ? fmtDay(S.addBase) : 'today'}</h2><div class="grid">${[...QUICK, 'wake'].map(t => tile(t, '', 'data-past="1"')).join('')}</div>`, { menu: 'pick' });
+    openSheet(`<h2>Add to ${S.addBase ? fmtDay(S.addBase) : 'today'}</h2>${logMenu(true)}`, { menu: 'pick' });
   }
 };
 
@@ -891,10 +910,16 @@ function saveSheet() {
 
 /* ---------------- actions ---------------- */
 const ACT = {
-  tab(el) { S.tab = el.dataset.tab; LS.set('tab', S.tab); if (S.tab === 'history') { S.histDay = sod(Date.now()); S.calMonth = null; } render(); window.scrollTo(0, 0); },
+  ins(el) { S.ins = el.dataset.v; LS.set('ins', S.ins); render(); },
+  tab(el) { if (el.dataset.ins) { S.ins = el.dataset.ins; LS.set('ins', S.ins); } S.tab = el.dataset.tab; LS.set('tab', S.tab); if (S.tab === 'history') { S.histDay = sod(Date.now()); S.calMonth = null; } render(); window.scrollTo(0, 0); },
   dock(el) {
-    const k = el.dataset.k, kid = curKid(), list = evs(kid.id);
+    const k = el.dataset.k, from = SH && SH.menu;
     if (k === 'more') return SHEETS.more();
+    ACT._feed(k);
+    if (from && SH) { SH.from = from; $('#sheetBack').hidden = false; }
+  },
+  _feed(k) {
+    const kid = curKid(), list = evs(kid.id);
     if (k !== 'feed') return SHEETS[k](null);
     // Feed opens whichever kind of feed was used last (a running nurse feed wins).
     if (list.find(e => e.type === 'nurse' && !e.end)) return SHEETS.nurse(null);
