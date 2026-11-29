@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.15.0'; // keep in sync with version.json
+const APP_VERSION = '2.16.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -839,7 +839,7 @@ function settingsView(kid) {
   <div class="card">${hd('sync', 'var(--c-bottle)', 'Sync between phones')}${syncBody}</div>
   <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
-    <div class="field"><label>Look</label><div class="seg">${[['day', '☀️ Day'], ['night', '🌙 3am mode']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Look <span class="lh">Auto = 3am mode from 11 PM to 5 AM</span></label><div class="seg">${[['auto', '🌗 Auto'], ['day', '☀️ Day'], ['night', '🌙 3am']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
     ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
   <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
@@ -1450,10 +1450,13 @@ function tick() {
 // "day" = light lavender with the purple tab bar (default from v2.2).
 function themePref() {
   if (!LS.get('lookV22')) { LS.set('lookV22', 1); LS.set('look', 'day'); }
-  const l = LS.get('look', 'day'); return ['day', 'night'].includes(l) ? l : 'day';
+  if (!LS.get('lookV216')) { LS.set('lookV216', 1); if (LS.get('look', 'day') === 'day') LS.set('look', 'auto'); }
+  const l = LS.get('look', 'auto'); return ['day', 'night', 'auto'].includes(l) ? l : 'auto';
 }
+// Auto: 3am mode from 11 PM until 5 AM, Day the rest of the time
+const isNightHours = () => { const h = new Date().getHours(); return h >= 23 || h < 5; };
 function applyTheme() {
-  const t = themePref(), dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const p = themePref(), t = p === 'auto' ? (isNightHours() ? 'night' : 'day') : p;
   const th = t === 'night' ? 'dark' : 'light';
   document.documentElement.dataset.theme = th; document.documentElement.dataset.look = t;
   $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', (t === 'night' ? '#0e0a08' : '#1c1446')));
@@ -1484,6 +1487,8 @@ async function autoUpdateCheck() {
   if (latest && latest !== APP_VERSION && bar) { bar.innerHTML = `New version ready (v${esc(latest)}) <button class="btn sm" data-act="do-update">Update</button>`; bar.hidden = false; }
 }
 
+setInterval(() => { if (themePref() === 'auto') applyTheme(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
 (async function start() {
   await Store.init(); seedPouches();
   $$('.tic').forEach(el => el.innerHTML = svgI(el.dataset.ic, true));
