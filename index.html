@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=1.4.0">
 </head>
 <body>
 <div id="app">
@@ -20,6 +20,7 @@
     <button class="kid-chip" data-act="kid-menu" id="kidChip"></button>
     <button class="sync-dot" data-act="go-settings" id="syncDot" aria-label="Sync status"></button>
   </header>
+  <div id="updBar" hidden></div>
   <main id="view"></main>
   <nav id="tabs">
     <button data-act="tab" data-tab="today"><span>🏠</span>Today</button>
@@ -37,6 +38,6 @@
   </div>
 </div>
 <div id="toast" hidden></div>
-<script src="app.js"></script>
+<script src="app.js?v=1.4.0"></script>
 </body>
 </html>

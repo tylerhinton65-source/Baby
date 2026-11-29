@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -330,14 +330,14 @@ function dayRecord(kid, d0) {
   const ww = []; let c = w; for (const n of naps) { ww.push(n.start - c); c = n.end; } ww.push(bed.start - c);
   return { d0, w, naps, bed, ww, n: naps.length };
 }
-function history(kid, days, offset = 0) {
+function sleepHistory(kid, days, offset = 0) {
   const out = [], t0 = sod(Date.now());
   for (let i = 1 + offset; i <= days + offset; i++) { const r = dayRecord(kid, addDays(t0, -i)); if (r && r.bed) out.push(r); }
   return out;
 }
 function resolvePlan(kid) {
   if (kid.napPlan && kid.napPlan !== 'auto') return { n: +kid.napPlan, how: 'manual' };
-  const hist = history(kid, 7);
+  const hist = sleepHistory(kid, 7);
   if (hist.length >= 3) {
     const c = {}; hist.forEach(d => { const k = clamp(d.n, 1, 4); c[k] = (c[k] || 0) + 1; });
     let best = null; for (const k in c) if (best == null || c[k] > c[best] || (c[k] === c[best] && +k > +best)) best = k;
@@ -348,7 +348,7 @@ function resolvePlan(kid) {
 function windowsFor(kid, n) {
   const p = PLAN[n], m = ageMonths(kid);
   const sc = clamp(wwMid(m) / wwMid(p.ref), 0.55, 1.15);
-  const hist = history(kid, 14).filter(d => d.n === n);
+  const hist = sleepHistory(kid, 14).filter(d => d.n === n);
   const blend = (def, samples) => { const med = median(samples); const w = samples.length / (samples.length + 3); return med == null ? def : def * (1 - w) + med * w; };
   const ww = p.ww.map((h, i) => blend(h * sc * H, hist.map(d => d.ww[i]).filter(x => x > 20 * M && x < 9 * H)));
   const nap = p.nap.map((h, i) => blend(h * H, hist.map(d => d.naps[i] && d.naps[i].end - d.naps[i].start).filter(x => x > 5 * M && x < 5 * H)));
@@ -370,7 +370,7 @@ function predict(kid) {
   const naps = napsBetween(kid, wake, now + 1);
   const wwAt = i => W.ww[Math.min(i, W.ww.length - 1)], napAt = i => W.nap[Math.min(i, W.nap.length - 1)];
   // Latest sensible bedtime: a bit after this kid's usual, never past 9:30 PM.
-  const usual = median(history(kid, 7).map(d => d.bed.start - sod(d.bed.start)).filter(x => x > 15 * H && x < 23 * H));
+  const usual = median(sleepHistory(kid, 7).map(d => d.bed.start - sod(d.bed.start)).filter(x => x > 15 * H && x < 23 * H));
   const cap = d0 + Math.min(21.5 * H, usual ? usual + 45 * M : 20.5 * H);
   let items, next, total = Math.max(plan.n, naps.length), dropped = 0;
   while (true) {
@@ -400,7 +400,7 @@ function predict(kid) {
 function transition(kid, n) {
   if (!TRANS[n]) return null;
   const m = ageMonths(kid), [a, b] = TRANS[n];
-  const last = history(kid, 7), prev = history(kid, 7, 7), W = windowsFor(kid, n);
+  const last = sleepHistory(kid, 7), prev = sleepHistory(kid, 7, 7), W = windowsFor(kid, n);
   const sig = [];
   const skipped = last.filter(d => d.n < n).length;
   sig.push({ met: skipped >= 2, label: `Skipping or refusing nap ${n}`, detail: last.length ? `${skipped} of ${last.length} logged days` : '' });
@@ -606,7 +606,7 @@ function sleepView(kid) {
       ${tr.status === 'ready' ? `<button class="btn block" style="margin-top:10px" data-act="plan" data-plan="${tr.to}">Switch to ${tr.to} naps</button>` : ''}
     </div>`;
   }
-  const h7 = history(kid, 7);
+  const h7 = sleepHistory(kid, 7);
   const avg = f => { const a = h7.map(f).filter(x => x != null); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; };
   const napT = avg(d => d.naps.reduce((s, n) => s + n.end - n.start, 0)), napsN = avg(d => d.n);
   const nightT = avg(d => d.bed.end ? d.bed.end - d.bed.start : null);
@@ -674,7 +674,7 @@ function settingsView(kid) {
   <div class="card"><h3>Saved foods</h3>${fs.length ? `<div class="list">${fs.map(f => `<div class="item"><span class="ic" style="background:var(--soft)">🥣</span><div class="tx"><b>${esc(f.name)}</b><span>${f.cal} cal per serving</span></div><button class="btn ghost sm" data-act="food-del" data-id="${f.id}">Remove</button></div>`).join('')}</div>` : '<p class="small muted">Foods you save while logging show up here.</p>'}</div>
   <div class="card"><h3>Backup</h3><p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
-  <p class="note" style="text-align:center">Baby Tracker v${APP_VERSION}</p>`;
+  <div class="card"><h3>App version</h3><div class="row between"><span class="small">Baby Tracker <b>v${APP_VERSION}</b></span><button class="btn sm" data-act="check-update">Check for updates</button></div></div>`;
 }
 
 /* ---------------- sheets ---------------- */
@@ -997,6 +997,13 @@ const ACT = {
       closeSheet(); toast('Connected! Syncing…'); await Sync.run(); toast(Sync.err || 'Synced ✓'); render();
     } catch (e) { el.textContent = 'Connect'; el.disabled = false; toast(e.message); }
   },
+  async 'check-update'(el) {
+    el.textContent = 'Checking…'; el.disabled = true;
+    const latest = await latestVersion();
+    if (latest && latest === APP_VERSION) { toast(`You're up to date (v${APP_VERSION})`); el.textContent = 'Check for updates'; el.disabled = false; return; }
+    toast(latest ? `Updating to v${latest}…` : 'Reloading…'); await forceUpdate();
+  },
+  'do-update'() { toast('Updating…'); forceUpdate(); },
   async 'sync-now'() { await Sync.run(); toast(Sync.err || 'Synced ✓'); },
   'sign-out'() { if (confirm('Disconnect sync on this phone? Your data stays on the phone.')) Sync.signOut(); },
   async export() {
@@ -1047,15 +1054,29 @@ function renderSyncDot() {
   el.innerHTML = '<i></i>';
 }
 
+/* ---------------- updates ---------------- */
+async function latestVersion() { try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }); return r.ok ? (await r.json()).version : null; } catch { return null; } }
+async function forceUpdate() {
+  try { if (self.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch { }
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch { }
+  location.replace(location.pathname + '?u=' + Date.now());
+}
+async function autoUpdateCheck() {
+  const latest = await latestVersion();
+  const bar = $('#updBar');
+  if (latest && latest !== APP_VERSION && bar) { bar.innerHTML = `New version ready (v${esc(latest)}) <button class="btn sm" data-act="do-update">Update</button>`; bar.hidden = false; }
+}
+
 (async function start() {
   await Store.init();
   render();
   setInterval(tick, 1000);
   setInterval(() => { if (!sheetOpen() && document.visibilityState === 'visible') render(); }, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') Sync.run(); }, 20000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Sync.run(); if (!sheetOpen()) render(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Sync.run(); autoUpdateCheck(); if (!sheetOpen()) render(); } });
   addEventListener('online', () => Sync.run());
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
-  Sync.run();
+  Sync.run(); autoUpdateCheck();
+  if (location.search.includes('u=')) history.replaceState(null, '', location.pathname);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

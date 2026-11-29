@@ -11,4 +11,4 @@ Everything is stored as flexible JSON records, so no database changes are needed
 1. Add the type to `TYPES` in `app.js` (icon, label, color).
 2. Add a sheet function in `SHEETS` and a case in `saveSheet()`.
 3. Optionally add it to `QUICK` (home buttons), `describe()` and `dayTotals()`.
-4. Bump `VERSION` in `sw.js`.
+4. Bump the version in three places: `APP_VERSION` in `app.js`, `version.json`, and `VERSION` in `sw.js` (plus the `?v=` on the CSS/JS links in `index.html`).
