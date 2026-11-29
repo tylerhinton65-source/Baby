@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.3.0'; // keep in sync with version.json
+const APP_VERSION = '2.4.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -237,7 +237,7 @@ const TYPES = {
 /* ---------------- icons (drawn in code, recolorable via CSS color) ----------------
    Log icons are solid shapes (no cutouts); tab icons are rounded outlines. */
 const IC = {
-  bottle: [['f', 'M9.8 5.4V3.9C9.8 2.8 10.8 2 12 2s2.2.8 2.2 1.9v1.5z'], ['f', 'M6.5 6.3h11v2.4h-11z'], ['f', 'M7.2 9.6h9.6v9.4a3 3 0 0 1-3 3H10.2a3 3 0 0 1-3-3z']],
+  bottle: [['f', 'M10.5 5.6V3.7c0-1 .7-1.7 1.5-1.7s1.5.7 1.5 1.7v1.9z'], ['f', 'M8 6.3h8v2.1H8z'], ['f', 'M8.6 9.1h6.8l.9 2.2-.5 1.5.5 1.5v6.2a1.9 1.9 0 0 1-1.9 1.9H9.6a1.9 1.9 0 0 1-1.9-1.9v-6.2l.5-1.5-.5-1.5z']],
   nurse: [['f', 'M12 20.5s-7.5-4.6-7.5-10.4A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.7c0 5.8-7.5 10.4-7.5 10.4z']],
   food: [['f', 'M3 11.5h18a9 8 0 0 1-18 0z'], ['s', 'M9 21h6'], ['s', 'M13.5 11.5 18.5 4']],
   diaper: [['f', 'M3 5.5h18v4.2c-2.6.2-4.4 2.1-4.9 4.7l-.6 3.4a1.4 1.4 0 0 1-1.4 1.2H9.9a1.4 1.4 0 0 1-1.4-1.2l-.6-3.4C7.4 11.8 5.6 9.9 3 9.7z']],
@@ -264,7 +264,7 @@ const QUICK = ['nurse', 'bottle', 'food', 'pump', 'diaper', 'sleep', 'bath'];
 const FEEDS = ['nurse', 'bottle', 'food', 'pump'];
 // Row of feed types at the top of a new feed, so you can switch between them.
 const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t === cur ? 'on' : ''}" style="--tc:${TYPES[t].color}" data-act="feed-switch" data-type="${t}">${tileI(t, 'pop')}${TYPES[t].label}</button>`).join('')}</div>`;
-const icon = type => tileI(type, 'ink');
+const icon = type => tileI(type, 'pop');
 const tile = (type, sub, extra = '') => `<button class="qa" style="--tc:${TYPES[type].color}" data-act="add" data-type="${type}" ${extra}><span class="oval"><span>${TYPES[type].icon}</span></span>${TYPES[type].label}<small>${sub || '&nbsp;'}</small></button>`;
 
 let _ev = null;
@@ -535,8 +535,8 @@ function fedWidget(kid) {
 function todayStrip(kid, t) {
   const nurse = t.nurseN ? ` · ${t.nurseN} nurse` : '';
   return `<div class="w w-today" data-act="tab" data-tab="insights" data-ins="trends"><div class="k">Today's summary</div><div class="tg">
-    <div class="tc">${tileI('bottle')}<div><b>≈ ${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small></div></div>
-    <div class="tc">${tileI('sleep')}<div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small></div></div>
+    <div class="tc">${tileI('bottle', 'pop')}<div><b>≈ ${vol(t.eqOz, kid)}</b><small>${Math.round(t.totalCal)} cal${nurse}</small></div></div>
+    <div class="tc">${tileI('sleep', 'pop')}<div><b>${t.naps} nap${t.naps === 1 ? '' : 's'}</b><small>${t.napMs ? fmtDur(t.napMs) + ' total' : 'none yet'}</small></div></div>
   </div></div>`;
 }
 
@@ -563,38 +563,38 @@ function ring(t, fr) {
   const C = 2 * Math.PI * 21, on = fr == null ? '' : `<circle cx="24" cy="24" r="21" fill="none" stroke="var(--tc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(C * fr).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 24 24)"/>`;
   return `<span class="rg" style="--tc:${TYPES[t].color}"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="3"/>${on}</svg><span class="dot">${svgI(t)}</span></span>`;
 }
+// Next up: ONE line — whatever matters most right now.
 function nextUpWidget(kid, p) {
-  const now = Date.now(), name = esc(kid.name), lines = [], d0 = sod(now);
-  // this kid's usual bedtime / morning wake (last 7 days), with sensible defaults
+  const now = Date.now(), name = esc(kid.name), d0 = sod(now);
   const hist = sleepHistory(kid, 7);
   const bedOff = median(hist.map(d => d.bed.start - sod(d.bed.start)).filter(x => x > 15 * H && x < 24 * H)) || 19.75 * H;
   const wakeOff = median(hist.map(d => d.w - sod(d.w)).filter(x => x > 4 * H && x < 11 * H)) || 7 * H;
   const morning = (now < d0 + wakeOff ? d0 : addDays(d0, 1)) + wakeOff;
   const nightNow = now >= d0 + bedOff + H || now < d0 + wakeOff - H;
-  if (p.state === 'night') {
-    const st = p.running.start, mid = new Date(now).getHours() < 5 || new Date(now).getHours() >= 23;
-    lines.push(['wake', clamp((now - st) / Math.max(1, morning - st), 0, 1), mid ? `Probably sleeping till ~${fmtTime(morning)}` : `${name} is down for the night`, mid ? `middle of the night · asleep ${fmtDur(now - st)} so far` : `likely up around ${fmtTime(morning)} · asleep since ${fmtTime(st)}`]);
-    lines.push(['bottle', null, 'First feed after he wakes', 'a night feed is unlikely']);
-  } else if (p.state === 'napping') {
-    const it = (p.items || []).find(i => i.running);
-    if (it) lines.push(['wake', clamp((now - it.start) / Math.max(1, it.end - it.start), 0, 1), `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : 'in ' + fmtDur(it.end - now)}`, `around ${fmtTime(it.end)}`]);
-  } else if (p.state === 'awake' && p.next) {
-    const nm = p.next.kind === 'bed' ? 'bedtime' : 'a nap';
-    const from = (() => { const done = (p.items || []).filter(i => i.actual && i.end && i.end <= now); const l = done[done.length - 1]; return l ? l.end : p.wake; })();
-    lines.push(['sleep', clamp((now - from) / Math.max(1, p.next.start - from), 0, 1), p.next.overdue ? `${name} is ready for ${nm} now` : `${name} is due for ${nm} in ${fmtDur(p.next.start - now)}`, p.next.overdue ? `window opened ${fmtTime(p.next.start)}` : `around ${fmtTime(p.next.start)}`]);
-  } else if (p.state === 'nowake') lines.push(['wake', null, nightNow ? `Late night · he'll likely be up around ${fmtTime(morning)}` : 'Log when he woke up', nightNow ? 'log night sleep to track it' : 'to start today\'s nap predictions']);
-  else if (p.state === 'done') lines.push(['wake', null, `In bed since ${fmtTime(p.bed.start)}`, `likely up around ${fmtTime(morning)}`]);
-  if (p.state !== 'night') {
-    const f = feedGuess(kid), bedAt = p.next && p.next.kind === 'bed' ? p.next.start : d0 + bedOff;
-    if (f && (nightNow || f.at > bedAt + 30 * M) && f.at < morning + H && f.at - now > 15 * M)
-      lines.push(['bottle', null, nightNow ? 'No feed expected overnight' : `Next feed likely before bed`, nightNow ? `next one likely after he wakes · ~${fmtTime(morning)}` : `bedtime ~${fmtTime(bedAt)} · a night feed is unlikely`]);
-    else if (f) lines.push(['bottle', clamp(1 - (f.at - now) / f.gap, 0, 1), f.at - now <= 15 * M ? (f.at < now ? `${name} may be hungry now` : `${name} may be hungry soon`) : `Next feed in about ${fmtDur(f.at - now)}`, `usually every ${fmtDur(f.gap)} · ~${fmtTime(f.at)}`]);
-    // diaper nudge while he's up
-    const ld = [...evs(kid.id)].reverse().find(e => e.type === 'diaper');
-    if (p.state === 'awake' && !nightNow && ld && now - ld.start > 3 * H) lines.push(['diaper', null, 'Probably time for a diaper check', `last change ${ago(ld.start)}`]);
+  const inT = t => t - now < 2 * M ? 'now' : 'in ' + fmtDur(t - now);
+  let L = null; // [icon, ringFraction, headline, detail]
+  if (p.state === 'night') { const st = p.running.start; L = ['wake', clamp((now - st) / Math.max(1, morning - st), 0, 1), `Likely sleeping till ~${fmtTime(morning)}`, `asleep ${fmtDur(now - st)} so far · first feed after he wakes`]; }
+  else if (p.state === 'napping') { const it = (p.items || []).find(i => i.running); if (it) L = ['wake', clamp((now - it.start) / Math.max(1, it.end - it.start), 0, 1), `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : inT(it.end)}`, `around ${fmtTime(it.end)} · napping ${fmtDur(now - it.start)}`]; }
+  else if (p.state === 'done') L = ['wake', null, `In bed · likely up around ${fmtTime(morning)}`, `bedtime was ${fmtTime(p.bed.start)}`];
+  else if (p.state === 'nowake') L = nightNow ? ['wake', null, `Likely up around ${fmtTime(morning)}`, 'log night sleep to track it'] : ['wake', null, 'Log when he woke up', 'starts today\'s nap predictions'];
+  else if (p.state === 'awake') {
+    let nap = null, feed = null;
+    if (p.next) {
+      const from = (() => { const done = (p.items || []).filter(i => i.actual && i.end && i.end <= now); const l = done[done.length - 1]; return l ? l.end : p.wake; })();
+      nap = { at: p.next.overdue ? now : p.next.start, fr: clamp((now - from) / Math.max(1, p.next.start - from), 0, 1), what: p.next.kind === 'bed' ? 'bedtime' : 'a nap', opened: p.next.overdue ? p.next.start : null };
+    }
+    const f = feedGuess(kid);
+    if (f && !(nightNow || (nap && nap.what === 'bedtime' && f.at > nap.at + 30 * M))) feed = { at: Math.max(now, f.at), fr: clamp(1 - (f.at - now) / f.gap, 0, 1), late: f.at < now };
+    if (nap && feed && feed.at <= nap.at && nap.at - feed.at < 60 * M)
+      L = ['bottle', feed.fr, `Feed, then ${nap.what === 'bedtime' ? 'bed' : 'nap'}`, `hungry ${feed.late ? 'now' : '~' + fmtTime(feed.at)} · ${nap.what} ~${fmtTime(nap.at)}`];
+    else if (nap && (!feed || nap.at <= feed.at))
+      L = ['sleep', nap.fr, nap.opened ? `${name} is ready for ${nap.what} now` : `${name} is due for ${nap.what} ${inT(nap.at)}`, nap.opened ? `window opened ${fmtTime(nap.opened)}` : `around ${fmtTime(nap.at)}${feed ? ' · feed after, ~' + fmtTime(feed.at) : ''}`];
+    else if (feed)
+      L = ['bottle', feed.fr, feed.late || feed.at - now <= 15 * M ? `${name} may be hungry ${feed.late ? 'now' : 'soon'}` : `${name} will likely eat ${inT(feed.at)}`, `around ${fmtTime(feed.at)}${nap ? ' · then ' + nap.what + ' ~' + fmtTime(nap.at) : ''}`];
   }
-  if (!lines.length) return '';
-  return `<div class="w w-next" data-act="tab" data-tab="insights" data-ins="sleep"><div class="k">Next up</div>${lines.map(([ic, fr, a, b]) => `<div class="nx">${ring(ic, fr)}<div><b>${a}</b><small>${b}</small></div></div>`).join('')}</div>`;
+  if (!L) return '';
+  const [ic, fr, a, b] = L;
+  return `<div class="w w-next" data-act="tab" data-tab="insights" data-ins="sleep"><div class="k">Next up</div><div class="nx">${ring(ic, fr)}<div><b>${a}</b><small>${b}</small></div></div></div>`;
 }
 
 function todayView(kid) {
@@ -828,7 +828,7 @@ function logMenu(past) {
        ['bath', 'Bath', lb ? (Math.floor((now - lb.start) / D) ? Math.floor((now - lb.start) / D) + ' days ago' : 'today') : '']];
   return `<div class="lmenu">${rows.map(([t, l, sub]) => {
     const ty = TYPES[t === 'feed' ? 'bottle' : t], act = t === 'feed' ? 'data-act="dock" data-k="feed"' : `data-act="add" data-type="${t}"${past ? ' data-past="1"' : ''}`;
-    return `<button class="lrow" style="--tc:${ty.color}" ${act}>${tileI(t, 'ink', ty.color)}<span class="lt2"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">›</span></button>`;
+    return `<button class="lrow" style="--tc:${ty.color}" ${act}>${tileI(t, 'pop', ty.color)}<span class="lt2"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="chev">›</span></button>`;
   }).join('')}</div>`;
 }
 
@@ -885,7 +885,7 @@ const SHEETS = {
       <div class="field"><div class="seg" id="fNight"><button class="${!r.night ? 'on' : ''}" data-act="seg" data-v="nap">Nap</button><button class="${r.night ? 'on' : ''}" data-act="seg" data-v="night">Night sleep</button></div></div>
       <label class="toggle"><span>Fought it / took a long time to fall asleep</span><input type="checkbox" id="fFought" ${r.fought ? 'checked' : ''}></label>
       ${noteField(r.note)}
-      ${!rec ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'ink')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
+      ${!rec ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
       <div class="actions">${rec ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet" id="fSleepSave">${isRunning ? 'Wake up' : rec ? 'Save' : 'Start sleep'}</button></div>`,
       { rec: r, type: 'sleep', mode: rec ? 'edit' : 'now', running: isRunning });
   },
@@ -1221,7 +1221,7 @@ function applyTheme() {
 function renderSyncDot() {
   const el = $('#syncDot'); if (!el) return;
   el.className = 'sync-dot ' + (!Sync.ready ? '' : Sync.err ? 'err' : Sync.queue.size ? 'pending' : 'ok') + (Sync.busy ? ' busy' : '');
-  el.innerHTML = '<i></i>';
+  el.innerHTML = svgI('settings', true) + '<i></i>';
 }
 
 /* ---------------- updates ---------------- */

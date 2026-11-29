@@ -475,3 +475,12 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 /* log menu rows with ink tiles: neutral rows */
 .lrow{background:var(--soft)}
 .wkrow{margin:-4px 0 6px}
+
+/* ---- v2.4: settings button (outline icon + sync badge), single-line Next up ---- */
+.sync-dot{position:relative;width:42px;height:42px;border-radius:14px;padding:9px;color:var(--ink)}
+.sync-dot .svi{width:24px;height:24px}
+.sync-dot i{position:absolute;right:5px;top:5px;width:10px;height:10px;box-shadow:0 0 0 2px var(--card)}
+:root[data-look="day"] .sync-dot{background:#10183a;color:#fff;border-radius:14px}
+:root[data-look="day"] .sync-dot i{box-shadow:0 0 0 2px #10183a}
+.w-next .nx{margin-top:7px}
+.w-next .nx b{font-size:16px}
