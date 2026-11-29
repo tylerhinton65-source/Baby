@@ -609,3 +609,33 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 .fsw button.on .ti2.pop{background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 82%,#fff),var(--tc))}
 .tdays{scroll-snap-type:none}
 #sheetWrap .sheet.navy input[type=number]::-webkit-inner-spin-button,#sheetWrap .sheet.navy input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* ======== v2.9: calmer feed screen ======== */
+/* feed type: slim tabs, icon beside the label */
+.fsw{gap:6px;margin:0 0 16px}
+#sheetWrap .sheet.navy .fsw button{flex-direction:row;justify-content:center;gap:7px;padding:7px 4px;border-radius:14px;font-size:14.5px;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.1);color:rgba(255,255,255,.8)}
+.fsw button .ti2{width:30px;height:30px;padding:6px;border-radius:9px}
+#sheetWrap .sheet.navy .fsw button.on{background:#fff;color:#141b33;border-color:#fff;box-shadow:0 0 18px color-mix(in srgb,var(--tc) 50%,transparent)}
+/* day dropdown + time on one line */
+.tpick{flex-direction:row;gap:8px}
+.tsel{position:relative;flex:1.1}
+.tsel::after{content:"";position:absolute;right:16px;top:50%;width:8px;height:8px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:translateY(-70%) rotate(45deg);opacity:.6;pointer-events:none}
+.tsel select{font-size:17px;font-weight:800;padding-right:36px;height:52px}
+.tpick .ttime{flex:1;height:52px;font-size:19px}
+#sheetWrap .sheet.navy select{background:var(--field);border:1.5px solid var(--line);color:#fff}
+/* one-tap bottles: solid color, white text */
+#sheetWrap .sheet.navy .qp{background:linear-gradient(160deg,color-mix(in srgb,var(--tc) 80%,#fff),var(--tc));border:0;box-shadow:0 8px 20px -8px color-mix(in srgb,var(--tc) 70%,transparent)}
+#sheetWrap .sheet.navy .qp b{color:#fff} #sheetWrap .sheet.navy .qp span{color:rgba(255,255,255,.88)}
+/* white card for entering an amount */
+.wcard{background:#fff;color:#141b33;border-radius:22px;padding:14px 14px 4px;margin:4px 0 12px;--ink:#141b33;--sub:#5f6884;--line:#dfe4ee;--field:#f2f5fa;--soft:#eef1f7}
+.wc-h{font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#7a839c;margin:0 0 10px}
+.wcard .field{margin-bottom:12px} .wcard .field>label{display:none}
+#sheetWrap .sheet.navy .wcard input{background:var(--field);border-color:var(--line);color:#141b33}
+#sheetWrap .sheet.navy .wcard .stepper button{background:#eef1f7;border:0;color:#141b33}
+#sheetWrap .sheet.navy .wcard .seg{background:#eef1f7}
+#sheetWrap .sheet.navy .wcard .seg button{color:#5f6884}
+#sheetWrap .sheet.navy .wcard .seg button.on{color:#fff}
+#sheetWrap .sheet.navy .wcard .muted{color:#5f6884;margin:10px 2px}
+/* note: hidden until tapped */
+.addnote{display:block;margin:2px 0 4px;padding:6px 2px;font-weight:800;font-size:15px;color:#9db4ff}
+.addnote[hidden]{display:none}

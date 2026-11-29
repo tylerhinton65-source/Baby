@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.8.0'; // keep in sync with version.json
+const APP_VERSION = '2.9.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -274,7 +274,7 @@ const iconName = t => t === 'feed' ? 'bottle' : t;
 // "ink" = deep tile with colored icon (lists); "pop" = solid color tile with white icon (things you tap to log)
 const tileI = (t, kind = 'ink', color) => `<span class="ti2 ${kind}" style="--tc:${color || (TYPES[t] || TYPES.bottle).color}">${svgI(iconName(t))}</span>`;
 const QUICK = ['nurse', 'bottle', 'food', 'pump', 'diaper', 'sleep', 'bath'];
-const FEEDS = ['nurse', 'bottle', 'food'];
+const FEEDS = ['bottle', 'food', 'nurse'];
 // Row of feed types at the top of a new feed, so you can switch between them.
 const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t === cur ? 'on' : ''}" style="--tc:${TYPES[t].color}" data-act="feed-switch" data-type="${t}">${tileI(t, 'pop')}${TYPES[t].label}</button>`).join('')}</div>`;
 const icon = type => tileI(type, 'pop');
@@ -826,15 +826,15 @@ function tpickInner(id, ms) {
   for (let i = 0; i < 7; i++) days.push(addDays(d0, -i));
   if (!days.includes(rd)) days.push(rd);
   const lbl = d => d === d0 ? 'Today' : d === addDays(d0, -1) ? 'Yesterday' : d > d0 ? 'Tomorrow' : new Date(d).toLocaleDateString([], { weekday: 'short' }) + ' ' + new Date(d).getDate();
-  return `<div class="tdays">${days.map(d => `<button type="button" class="${d === rd ? 'on' : ''}" data-act="tday" data-d="${d}">${lbl(d)}</button>`).join('')}</div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
+  return `<div class="tsel"><select class="tday" data-change="ttime" aria-label="Day">${days.map(d => `<option value="${d}" ${d === rd ? 'selected' : ''}>${lbl(d)}</option>`).join('')}</select></div><input type="time" class="ttime" data-change="ttime" value="${hhmm(ms)}" aria-label="Time">`;
 }
 const timeField = (id, ms, label = 'Time') => `<div class="field"><label>${label}</label><div class="tpick" data-for="${id}">${tpickInner(id, ms)}</div><input type="hidden" id="${id}" value="${toInput(ms)}"></div>`;
 function tpickSync(box) {
-  const day = +$('.tdays .on', box).dataset.d, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
+  const day = +$('.tday', box).value, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
   const d = new Date(day); d.setHours(h || 0, m || 0, 0, 0); $('#' + box.dataset.for).value = toInput(d.getTime());
 }
 function setTime(id, ms) { const box = $(`.tpick[data-for="${id}"]`); $('#' + id).value = toInput(ms); if (box) box.innerHTML = tpickInner(id, ms); }
-const noteField = v => `<div class="field"><label>Note</label><textarea id="fNote" placeholder="Optional">${esc(v || '')}</textarea></div>`;
+const noteField = v => `<button type="button" class="addnote" data-act="show-note" ${v ? 'hidden' : ''}>+ Add a note</button><div class="field" id="noteWrap" ${v ? '' : 'hidden'}><label>Note</label><textarea id="fNote" placeholder="Optional">${esc(v || '')}</textarea></div>`;
 const actions = (rec, saveLabel = 'Save') => `<div class="actions">${rec && rec.updated ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet">${saveLabel}</button></div>`;
 const title = (type, editing) => `<h2>${icon(type)} ${editing ? 'Edit ' : ''}${TYPES[type].label}</h2>`;
 const baseNow = () => S.addBase ? Math.min(S.addBase + (Date.now() - sod(Date.now())), addDays(S.addBase, 1) - M) : Date.now();
@@ -894,11 +894,11 @@ const SHEETS = {
   bottle(rec) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'bottle');
     const r = rec || newEvent('bottle', { oz: last ? last.oz : 4, milk: last ? last.milk : 'formula' });
-    const qp = rec ? '' : `<div class="field"><label>One tap to log</label><div class="quick">${topBottles(curKid()).map(b => `<button class="qp" style="--tc:${b.milk === 'breast' ? 'var(--c-nurse)' : b.milk === 'mixed' ? 'var(--c-sleep)' : 'var(--c-bottle)'}" data-act="quick-bottle" data-oz="${b.oz}" data-milk="${b.milk}"><b>${b.amt} ${unitName(curKid())}</b><span>${milkName(b.milk)}</span></button>`).join('')}</div></div><div class="or">or enter it</div>`;
+    const qp = rec ? '' : `<div class="field"><label>One tap to log</label><div class="quick">${topBottles(curKid()).map(b => `<button class="qp" style="--tc:${b.milk === 'breast' ? 'var(--c-nurse)' : b.milk === 'mixed' ? 'var(--c-sleep)' : 'var(--c-bottle)'}" data-act="quick-bottle" data-oz="${b.oz}" data-milk="${b.milk}"><b>${b.amt} ${unitName(curKid())}</b><span>${milkName(b.milk)}</span></button>`).join('')}</div></div>`;
     openSheet(`${rec ? title('bottle', true) : feedSwitch('bottle')}${timeField('fTime', r.start)}${qp}
-      ${amountField(r.oz)}
-      <div class="field"><label>Milk</label><div class="seg" id="fMilk">${[['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Mixed']].map(([k, l]) => `<button class="${r.milk === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
-      <p class="small muted" id="fCalTxt"></p>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bottle' });
+      <div class="wcard">${rec ? '' : '<div class="wc-h">Or enter it</div>'}${amountField(r.oz)}
+      <div class="seg" id="fMilk">${[['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Mixed']].map(([k, l]) => `<button class="${r.milk === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div>
+      <p class="small muted" id="fCalTxt"></p></div>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bottle' });
     updBottle();
   },
   food(rec) {
@@ -1103,6 +1103,7 @@ const ACT = {
   'end-sleep'(el) { const r = Store.recs.get(el.dataset.id); if (!r) return; r.end = Date.now(); Store.save(r); toast(`Slept ${fmtDur(r.end - r.start)}`); },
   oz(el) { const i = $('#fOz'); i.value = fmtAmt(Math.max(0, round1((parseFloat(i.value) || 0) + parseFloat(el.dataset.d)))); updBottle(); },
   'oz-set'(el) { $('#fOz').value = el.dataset.v; updBottle(); },
+  'show-note'(el) { el.hidden = true; $('#noteWrap').hidden = false; $('#fNote').focus(); },
   tday(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); tpickSync(el.closest('.tpick')); },
   seg(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); if (SH && SH.type === 'bottle') updBottle(); },
   kind(el) { $$('#fKind .bigbtn').forEach(b => b.classList.toggle('on', b === el)); $('#fPoo').hidden = !['dirty', 'both'].includes(el.dataset.v); },
