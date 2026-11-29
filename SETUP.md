@@ -1,9 +1,9 @@
 # Baby Tracker setup
 
 ## 1. Put it online (GitHub Pages)
-1. On GitHub, the repo `baby` holds these files.
+1. On GitHub, the repo `Baby` holds these files.
 2. Repo **Settings → Pages** → Source: **Deploy from a branch**, Branch: **main**, folder **/ (root)** → Save.
-3. After a minute it's live at `https://tylerhinton65-source.github.io/baby/`.
+3. After a minute it's live at `https://tylerhinton65-source.github.io/Baby/`.
 
 ## 2. Make the shared database (Supabase, free) — about 10 minutes
 1. Go to **supabase.com** → sign up → **New project**. Name it `baby`, pick any strong database password (you won't need it in the app), region **West US**.
