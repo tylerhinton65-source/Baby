@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -178,6 +178,13 @@ function calOf(e, kid) {
   return 0;
 }
 const ozEq = (cal, kid) => cal / calPer(kid, 'breast');
+// Volumes are stored in oz; each kid can display/enter in oz or ml.
+const ML = 29.5735;
+const useMl = kid => !!kid && kid.unit === 'ml';
+const unitName = kid => useMl(kid) ? 'ml' : 'oz';
+const toUnit = (oz, kid) => useMl(kid) ? Math.round(oz * ML / 5) * 5 : round1(oz);
+const vol = (oz, kid) => `${toUnit(oz, kid)} ${unitName(kid)}`;
+const fromUnit = (v, kid) => useMl(kid) ? v / ML : v;
 const nurseMs = (e, side) => (e.segs || []).filter(s => !side || s.side === side).reduce((t, s) => t + ((s.end || Date.now()) - s.start), 0);
 
 function dayTotals(kid, d0) {
@@ -266,7 +273,11 @@ function predict(kid) {
   if (running && running.night) return { state: 'night', running, plan, W };
   const bed = bedtimeOf(kid, d0);
   if (bed) return { state: 'done', bed, plan, W };
-  const wake = morningWake(kid, d0);
+  let wake = morningWake(kid, d0), estWake = false;
+  if (!wake) { // no wake-up logged: use the first thing logged today after 4 AM, once it's later in the day
+    const first = evs(kid.id).find(e => e.start >= d0 + 4 * H && e.start < now);
+    if (first && now > d0 + 10 * H) { wake = Math.min(first.start, d0 + 9 * H); estWake = true; }
+  }
   if (!wake) return { state: 'nowake', plan, W, running };
   const naps = napsBetween(kid, wake, now + 1);
   const wwAt = i => W.ww[Math.min(i, W.ww.length - 1)], napAt = i => W.nap[Math.min(i, W.nap.length - 1)];
@@ -294,6 +305,7 @@ function predict(kid) {
   else if (next && next.kind === 'nap' && plan.n >= 3 && next.i === plan.n - 1 && next.start >= d0 + 17.5 * H)
     tip = 'This last nap is landing late. Option: skip it and do an earlier bedtime instead.';
   const runNap = running && !running.night ? running : null;
+  if (estWake && !tip) tip = `No wake-up logged today, so this guesses ${fmtTime(wake)}. Log it for better predictions.`;
   return { state: runNap ? 'napping' : 'awake', items, next, plan, W, running: runNap, wake, tip, total };
 }
 
@@ -329,8 +341,8 @@ function transition(kid, n) {
 function describe(e, kid) {
   switch (e.type) {
     case 'nurse': { const l = nurseMs(e, 'L'), r = nurseMs(e, 'R'); return (!e.end ? 'In progress · ' : '') + [l ? 'L ' + fmtDur(l) : '', r ? 'R ' + fmtDur(r) : ''].filter(Boolean).join(' · ') || 'Nursing'; }
-    case 'bottle': return `${round1(+e.oz || 0)} oz ${e.milk === 'breast' ? 'breast milk' : e.milk === 'mixed' ? 'mixed' : 'formula'} · ${Math.round(calOf(e, kid))} cal`;
-    case 'food': { const c = calOf(e, kid); return `${(e.items || []).map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ') || 'Food'} · ${Math.round(c)} cal (≈${round1(ozEq(c, kid))} oz)`; }
+    case 'bottle': return `${vol(+e.oz || 0, kid)} ${e.milk === 'breast' ? 'breast milk' : e.milk === 'mixed' ? 'mixed' : 'formula'} · ${Math.round(calOf(e, kid))} cal`;
+    case 'food': { const c = calOf(e, kid); return `${(e.items || []).map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : '')).join(', ') || 'Food'} · ${Math.round(c)} cal (≈${vol(ozEq(c, kid), kid)})`; }
     case 'diaper': { const k = { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[e.kind] || 'Diaper'; return [k, e.color, e.consistency, e.blowout ? 'blowout' : '', e.rash ? 'rash' : ''].filter(Boolean).join(' · '); }
     case 'sleep': return (e.night ? 'Night sleep' : 'Nap') + (e.end ? ' · ' + fmtDur(e.end - e.start) : ' · sleeping now') + (e.fought ? ' · fought it' : '');
     case 'bath': return 'Bath';
@@ -379,6 +391,29 @@ function sleepCard(kid, p) {
     <div class="small muted" style="margin-top:4px">${when}</div>${p.tip ? `<div class="warnbox">${p.tip}</div>` : ''}</div>`;
 }
 
+function latestCard(kid) {
+  const list = evs(kid.id), sl = sleepsOf(kid), running = sl.find(e => !e.end);
+  const done = sl.filter(e => e.end).sort((a, b) => a.end - b.end), lastSleep = done[done.length - 1];
+  const lastWake = [...list].reverse().find(e => e.type === 'wake');
+  let awake = lastSleep ? lastSleep.end : null; if (lastWake && (!awake || lastWake.start > awake)) awake = lastWake.start;
+  const lf = [...list].reverse().find(e => ['nurse', 'bottle', 'food'].includes(e.type));
+  const cell = (tc, k, v, sub) => `<div class="lt" style="--tc:${tc}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const c1 = running ? cell('var(--c-sleep)', running.night ? 'Asleep 🌙' : 'Napping', `<span data-since="${running.start}"></span>`, `since ${fmtTime(running.start)}`)
+    : awake ? cell('var(--c-wake)', 'Awake for', `<span data-since="${awake}"></span>`, `since ${fmtTime(awake)}`)
+      : cell('var(--c-wake)', 'Awake for', '—', 'log a sleep to start');
+  const c2 = lastSleep ? cell('var(--c-sleep)', 'Last sleep', fmtDur(lastSleep.end - lastSleep.start), `${lastSleep.night ? 'night' : 'nap'} · woke ${fmtTime(lastSleep.end)}`) : cell('var(--c-sleep)', 'Last sleep', '—', 'nothing yet');
+  let c3;
+  if (!lf) c3 = cell('var(--c-bottle)', 'Last fed', '—', 'nothing yet');
+  else {
+    const at = lf.type === 'nurse' && lf.end ? lf.end : lf.start, cal = calOf(lf, kid);
+    const what = lf.type === 'bottle' ? `${vol(+lf.oz || 0, kid)} ${lf.milk === 'breast' ? 'breast milk' : lf.milk === 'mixed' ? 'mixed' : 'formula'} · ${Math.round(cal)} cal`
+      : lf.type === 'food' ? `${esc((lf.items || []).map(i => i.name).join(', '))} · ${Math.round(cal)} cal ≈ ${vol(ozEq(cal, kid), kid)}`
+        : lf.end ? `nursed ${fmtDur(nurseMs(lf))}` : 'nursing now';
+    c3 = cell(TYPES[lf.type].color, 'Last fed', lf.type === 'nurse' && !lf.end ? 'Now' : `<span data-since="${at}"></span> <small>ago</small>`, what);
+  }
+  return `<div class="latest">${c1}${c2}${c3}</div>`;
+}
+
 function todayView(kid) {
   const now = Date.now(), t = dayTotals(kid, sod(now)), p = predict(kid), list = evs(kid.id);
   const runNurse = list.find(e => e.type === 'nurse' && !e.end);
@@ -390,7 +425,7 @@ function todayView(kid) {
     bottle: lf ? 'fed ' + ago(lf.start) : '', diaper: ld ? ago(ld.start) : '', bath: lb ? Math.floor((now - lb.start) / D) ? Math.floor((now - lb.start) / D) + 'd ago' : 'today' : '',
     sleep: p.running ? '● asleep' : '', food: ''
   };
-  let html = '';
+  let html = latestCard(kid);
   if (runNurse) {
     const side = (runNurse.segs.find(s => !s.end) || {}).side;
     html += `<div class="card active"><div class="row between"><div><h3 style="margin:0 0 4px">Nursing ${side ? '· ' + (side === 'L' ? 'Left' : 'Right') : '· paused'}</h3><div class="big timer" data-nurse="${runNurse.id}"></div></div><button class="btn" data-act="add" data-type="nurse">Open</button></div></div>`;
@@ -398,12 +433,12 @@ function todayView(kid) {
   html += sleepCard(kid, p);
   html += `<div class="grid">${QUICK.map(ty => tile(ty, sub[ty])).join('')}</div>`;
   html += `<div class="card"><h3>Today</h3><div class="stats">
-    <div class="stat hero"><b>≈ ${round1(t.eqOz)} oz</b><span>total intake today · ${Math.round(t.totalCal)} cal (milk + food)</span></div>
-    <div class="stat"><b>${round1(t.milkOz)} oz</b><span>bottles (${t.bottles})${t.nurseN ? ` + ${t.nurseN} nursing, ${fmtDur(t.nurseMs)}` : ''}</span></div>
-    <div class="stat"><b>${Math.round(t.foodCal)} cal</b><span>food (≈ ${round1(ozEq(t.foodCal, kid))} oz milk)</span></div>
+    <div class="stat hero"><b>≈ ${vol(t.eqOz, kid)}</b><span>total intake today · ${Math.round(t.totalCal)} cal (milk + food)</span></div>
+    <div class="stat"><b>${vol(t.milkOz, kid)}</b><span>bottles (${t.bottles})${t.nurseN ? ` + ${t.nurseN} nursing, ${fmtDur(t.nurseMs)}` : ''}</span></div>
+    <div class="stat"><b>${Math.round(t.foodCal)} cal</b><span>food (≈ ${vol(ozEq(t.foodCal, kid), kid)} milk)</span></div>
     <div class="stat"><b>${t.diapers}</b><span>diapers · ${t.wet} wet, ${t.dirty} dirty</span></div>
     <div class="stat"><b>${fmtDur(t.napMs)}</b><span>naps (${t.naps})</span></div>
-  </div>${t.nurseN ? '<p class="note" style="margin:10px 0 0">Nursing can\'t be measured in oz, so it shows as time and isn\'t in the oz total.</p>' : ''}</div>`;
+  </div>${t.nurseN ? '<p class="note" style="margin:10px 0 0">Nursing can\'t be measured by volume, so it shows as time and isn\'t in the total.</p>' : ''}</div>`;
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
   html += `<div class="card"><div class="row between"><h3 style="margin:0">Recent</h3><button class="btn ghost sm" data-act="tab" data-tab="history">All</button></div><div class="list">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today.</p>'}</div></div>`;
   return html;
@@ -438,7 +473,7 @@ function historyView(kid) {
   return `${calendarCard(kid)}
   <div class="card"><div class="dayhead"><div><div class="mid">${fmtDay(d0)}</div><div class="small muted">${new Date(d0).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div></div><button class="btn sm" data-act="add-past">+ Add</button></div>
     <div class="stats" style="margin-top:10px">
-    <div class="stat"><b>≈ ${round1(t.eqOz)} oz</b><span>${Math.round(t.totalCal)} cal total</span></div>
+    <div class="stat"><b>≈ ${vol(t.eqOz, kid)}</b><span>${Math.round(t.totalCal)} cal total</span></div>
     <div class="stat"><b>${t.diapers}</b><span>${t.wet} wet · ${t.dirty} dirty</span></div>
     <div class="stat"><b>${fmtDur(t.napMs)}</b><span>${t.naps} naps</span></div>
     <div class="stat"><b>${fmtDur(t.nightMs)}</b><span>night sleep</span></div>
@@ -521,13 +556,13 @@ function trendsView(kid) {
   const n = S.trend, t0 = sod(Date.now()), days = [];
   for (let i = n - 1; i >= 0; i--) {
     const d0 = addDays(t0, -i), t = dayTotals(kid, d0), dt = new Date(d0);
-    days.push({ lbl: n <= 7 ? dt.toLocaleDateString([], { weekday: 'narrow' }) : (dt.getMonth() + 1) + '/' + dt.getDate(), milk: t.milkOz, food: ozEq(t.foodCal, kid), cal: t.totalCal, nap: t.napMs / H, night: t.nightMs / H, wet: t.wet, dirty: t.dirty, nurse: t.nurseN, baths: t.baths });
+    days.push({ lbl: n <= 7 ? dt.toLocaleDateString([], { weekday: 'narrow' }) : (dt.getMonth() + 1) + '/' + dt.getDate(), milk: toUnit(t.milkOz, kid), food: toUnit(ozEq(t.foodCal, kid), kid), cal: t.totalCal, nap: t.napMs / H, night: t.nightMs / H, wet: t.wet, dirty: t.dirty, nurse: t.nurseN, baths: t.baths });
   }
   const past = days.slice(0, -1); const av = k => past.length ? past.reduce((s, d) => s + d[k], 0) / past.length : 0;
   const lb = [...evs(kid.id)].reverse().find(e => e.type === 'bath');
   return `<div class="seg" style="margin-bottom:12px">${[7, 14, 30].map(x => `<button class="${x === n ? 'on' : ''}" data-act="trend" data-n="${x}">${x} days</button>`).join('')}</div>
-  <div class="card"><h3>Intake (oz)</h3>${bars(days, [{ k: 'milk', c: 'var(--c-bottle)', n: 'Bottle oz' }, { k: 'food', c: 'var(--c-food)', n: 'Food as oz' }])}
-    <p class="small muted" style="margin:8px 0 0">Average (full days): ≈ ${round1(av('milk') + av('food'))} oz · ${Math.round(av('cal'))} cal / day${av('nurse') ? ` · ${round1(av('nurse'))} nursing sessions` : ''}</p></div>
+  <div class="card"><h3>Intake (${unitName(kid)})</h3>${bars(days, [{ k: 'milk', c: 'var(--c-bottle)', n: 'Bottles' }, { k: 'food', c: 'var(--c-food)', n: 'Food (as milk)' }], '', v => useMl(kid) ? Math.round(v) : round1(v))}
+    <p class="small muted" style="margin:8px 0 0">Average (full days): ≈ ${useMl(kid) ? Math.round(av('milk') + av('food')) : round1(av('milk') + av('food'))} ${unitName(kid)} · ${Math.round(av('cal'))} cal / day${av('nurse') ? ` · ${round1(av('nurse'))} nursing sessions` : ''}</p></div>
   <div class="card"><h3>Sleep (hours)</h3>${bars(days, [{ k: 'night', c: 'var(--c-sleep)', n: 'Night' }, { k: 'nap', c: 'color-mix(in srgb,var(--c-sleep) 45%,transparent)', n: 'Naps' }])}
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('night') + av('nap'))} h / day (${round1(av('nap'))} h naps)</p></div>
   <div class="card"><h3>Diapers</h3>${bars(days, [{ k: 'wet', c: 'var(--c-bottle)', n: 'Wet' }, { k: 'dirty', c: 'var(--c-diaper)', n: 'Dirty' }], '', v => Math.round(v))}
@@ -547,7 +582,7 @@ function settingsView(kid) {
   <div class="card"><h3>Sync between phones</h3>${syncBody}</div>
   <div class="card"><h3>This phone</h3>
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
-    <div class="field"><label>Look</label><div class="seg">${[['fun', '🎉 Fun'], ['light', '☀️ Light'], ['auto', 'Match phone']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Look</label><div class="seg">${[['simple', 'Simple'], ['fun', '🎉 Fun (UNO)']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card"><h3>Saved foods</h3>${fs.length ? `<div class="list">${fs.map(f => `<div class="item"><span class="ic" style="background:var(--soft)">🥣</span><div class="tx"><b>${esc(f.name)}</b><span>${f.cal} cal per serving</span></div><button class="btn ghost sm" data-act="food-del" data-id="${f.id}">Remove</button></div>`).join('')}</div>` : '<p class="small muted">Foods you save while logging show up here.</p>'}</div>
   <div class="card"><h3>Backup</h3><p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
@@ -570,12 +605,13 @@ const newEvent = (type, extra = {}) => ({ id: uid(), t: 'event', kid: curKid().i
 function topBottles(kid) {
   const c = new Map();
   for (const e of evs(kid.id)) if (e.type === 'bottle' && +e.oz > 0) {
-    const oz = round1(+e.oz), milk = e.milk || 'formula', k = oz + '|' + milk;
-    const v = c.get(k) || { oz, milk, n: 0, last: 0 }; v.n++; v.last = Math.max(v.last, e.start); c.set(k, v);
+    const amt = toUnit(+e.oz, kid), milk = e.milk || 'formula', k = amt + '|' + milk;
+    const v = c.get(k) || { oz: +e.oz, amt, milk, n: 0, last: 0 }; v.n++; v.last = Math.max(v.last, e.start); c.set(k, v);
   }
   const out = [...c.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 3);
-  for (const d of [{ oz: 6, milk: 'formula' }, { oz: 4, milk: 'formula' }, { oz: 4, milk: 'breast' }, { oz: 2, milk: 'breast' }])
-    if (out.length < 3 && !out.find(o => o.oz === d.oz && o.milk === d.milk)) out.push(d);
+  const defs = useMl(kid) ? [[120, 'formula'], [90, 'formula'], [60, 'breast'], [30, 'breast']] : [[6, 'formula'], [4, 'formula'], [4, 'breast'], [2, 'breast']];
+  for (const [amt, milk] of defs)
+    if (out.length < 3 && !out.find(o => o.amt === amt && o.milk === milk)) out.push({ oz: fromUnit(amt, kid), amt, milk });
   return out;
 }
 function topMeals(kid) {
@@ -598,9 +634,9 @@ const SHEETS = {
   bottle(rec) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'bottle');
     const r = rec || newEvent('bottle', { oz: last ? last.oz : 4, milk: last ? last.milk : 'formula' });
-    const qp = rec ? '' : `<div class="field"><label>One tap to log</label><div class="quick">${topBottles(curKid()).map(b => `<button class="qp" style="--tc:${b.milk === 'breast' ? 'var(--c-nurse)' : b.milk === 'mixed' ? 'var(--c-sleep)' : 'var(--c-bottle)'}" data-act="quick-bottle" data-oz="${b.oz}" data-milk="${b.milk}"><b>${b.oz} oz</b><span>${milkName(b.milk)}</span></button>`).join('')}</div></div><div class="or">or enter it</div>`;
+    const qp = rec ? '' : `<div class="field"><label>One tap to log</label><div class="quick">${topBottles(curKid()).map(b => `<button class="qp" style="--tc:${b.milk === 'breast' ? 'var(--c-nurse)' : b.milk === 'mixed' ? 'var(--c-sleep)' : 'var(--c-bottle)'}" data-act="quick-bottle" data-oz="${b.oz}" data-milk="${b.milk}"><b>${b.amt} ${unitName(curKid())}</b><span>${milkName(b.milk)}</span></button>`).join('')}</div></div><div class="or">or enter it</div>`;
     openSheet(`${title('bottle', !!rec)}${timeField('fTime', r.start)}${qp}
-      <div class="field"><label>Amount (oz)</label><div class="stepper"><button data-act="oz" data-d="-0.5">−</button><input id="fOz" type="number" inputmode="decimal" step="0.5" min="0" value="${r.oz}"><button data-act="oz" data-d="0.5">+</button></div></div>
+      <div class="field"><label>Amount (${unitName(curKid())})</label><div class="stepper"><button data-act="oz" data-d="-${useMl(curKid()) ? 5 : 0.5}">−</button><input id="fOz" type="number" inputmode="decimal" step="${useMl(curKid()) ? 5 : 0.5}" min="0" value="${toUnit(r.oz, curKid())}"><button data-act="oz" data-d="${useMl(curKid()) ? 5 : 0.5}">+</button></div></div>
       <div class="field"><label>Milk</label><div class="seg" id="fMilk">${[['breast', 'Breast milk'], ['formula', 'Formula'], ['mixed', 'Mixed']].map(([k, l]) => `<button class="${r.milk === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
       <p class="small muted" id="fCalTxt"></p>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bottle' });
     updBottle();
@@ -608,7 +644,7 @@ const SHEETS = {
   food(rec) {
     const r = rec || newEvent('food', { items: [] });
     const meals = rec ? [] : topMeals(curKid());
-    const qp = meals.length ? `<div class="field"><label>One tap to log</label><div class="quick">${meals.map((m, i) => { const cal = m.items.reduce((s, x) => s + x.cal * x.qty, 0); return `<button class="qp wide" style="--tc:${['var(--c-food)', 'var(--green)', 'var(--red)'][i]}" data-act="quick-meal" data-i="${i}"><b>${esc(m.items.map(x => x.name + (x.qty > 1 ? ' ×' + x.qty : '')).join(' + '))}</b><span>${Math.round(cal)} cal · ≈${round1(ozEq(cal, curKid()))} oz</span></button>`; }).join('')}</div></div><div class="or">or build it</div>` : '';
+    const qp = meals.length ? `<div class="field"><label>One tap to log</label><div class="quick">${meals.map((m, i) => { const cal = m.items.reduce((s, x) => s + x.cal * x.qty, 0); return `<button class="qp wide" style="--tc:${['var(--c-food)', 'var(--green)', 'var(--red)'][i]}" data-act="quick-meal" data-i="${i}"><b>${esc(m.items.map(x => x.name + (x.qty > 1 ? ' ×' + x.qty : '')).join(' + '))}</b><span>${Math.round(cal)} cal · ≈${vol(ozEq(cal, curKid()), curKid())}</span></button>`; }).join('')}</div></div><div class="or">or build it</div>` : '';
     openSheet(`${title('food', !!rec)}${timeField('fTime', r.start)}${qp}
       <div class="field"><label>Your foods (tap again for 2, 3…)</label><div class="chips" id="fFoods"></div></div>
       <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Apple mango pouch" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
@@ -691,7 +727,7 @@ const SHEETS = {
 };
 
 function updBottle() {
-  const kid = curKid(), oz = parseFloat($('#fOz').value) || 0, milk = $('#fMilk .on').dataset.v;
+  const kid = curKid(), oz = fromUnit(parseFloat($('#fOz').value) || 0, kid), milk = $('#fMilk .on').dataset.v;
   const cal = oz * calPer(kid, milk);
   $('#fCalTxt').textContent = `≈ ${Math.round(cal)} calories`;
 }
@@ -702,7 +738,7 @@ function updFood() {
   else $('#fFoods').innerHTML = fs.map(f => { const it = items.find(i => i.food === f.id); return `<button class="chip ${it ? 'on' : ''}" data-act="food-tap" data-id="${f.id}">${esc(f.name)}${it ? `<span class="q">×${it.qty}</span>` : ''}</button>`; }).join('');
   const cal = items.reduce((s, i) => s + i.cal * i.qty, 0);
   $('#fItems').innerHTML = items.length ? `<div class="card" style="background:var(--soft)">${items.map((it, ix) => `<div class="row between" style="padding:4px 0"><span><b>${esc(it.name)}</b> <span class="small muted">${it.cal} cal</span></span><span class="row"><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="-1">−</button><b>${it.qty}</b><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="1">+</button></span></div>`).join('')}
-    <hr style="margin:8px 0"><div class="row between"><b>Total</b><b>${Math.round(cal)} cal ≈ ${round1(ozEq(cal, kid))} oz milk</b></div></div>` : '';
+    <hr style="margin:8px 0"><div class="row between"><b>Total</b><b>${Math.round(cal)} cal ≈ ${vol(ozEq(cal, kid), kid)} milk</b></div></div>` : '';
 }
 function updNurse() {
   const r = SH && SH.rec, now = Date.now();
@@ -718,7 +754,7 @@ function saveSheet() {
   if ($('#fTime')) r.start = t;
   if ($('#fNote')) { const n = $('#fNote').value.trim(); if (n) r.note = n; else delete r.note; }
   switch (st.type) {
-    case 'bottle': r.oz = parseFloat($('#fOz').value) || 0; r.milk = $('#fMilk .on').dataset.v; break;
+    case 'bottle': r.oz = fromUnit(parseFloat($('#fOz').value) || 0, curKid()); r.milk = $('#fMilk .on').dataset.v; break;
     case 'food': if (!st.items.length) return toast('Add at least one food'); r.items = st.items;
       st.items.forEach(i => { const f = Store.recs.get(i.food); if (f && !r.updated) { f.uses = (f.uses || 0) + 1; Store.save(f); } }); break;
     case 'diaper': r.kind = $('#fKind .on').dataset.v;
@@ -751,7 +787,7 @@ const ACT = {
   'add-past'() { S.addBase = S.histDay < sod(Date.now()) ? S.histDay : null; SHEETS.pick(); },
   'quick-bottle'(el) {
     const r = SH.rec, t = fromInput($('#fTime').value); r.start = isNaN(t) ? baseNow() : t;
-    r.oz = +el.dataset.oz; r.milk = el.dataset.milk; Store.save(r); closeSheet(); toast(`🍼 Logged ${r.oz} oz ${milkName(r.milk).toLowerCase()}`);
+    r.oz = +el.dataset.oz; r.milk = el.dataset.milk; Store.save(r); closeSheet(); toast(`🍼 Logged ${vol(r.oz, curKid())} ${milkName(r.milk).toLowerCase()}`);
   },
   'quick-meal'(el) {
     const m = SH.meals[+el.dataset.i], r = SH.rec, t = fromInput($('#fTime').value); r.start = isNaN(t) ? baseNow() : t;
@@ -806,7 +842,7 @@ const ACT = {
   day(el) { S.histDay = addDays(S.histDay, +el.dataset.d); if (S.histDay > sod(Date.now())) S.histDay = sod(Date.now()); render(); },
   trend(el) { S.trend = +el.dataset.n; render(); },
   plan(el) { const k = curKid(); k.napPlan = el.dataset.plan === 'auto' ? 'auto' : +el.dataset.plan; Store.save(k); },
-  theme(el) { LS.set('theme', el.dataset.v); render(); },
+  theme(el) { LS.set('look', el.dataset.v); render(); },
   'kid-menu'() {
     const ks = kids(); if (ks.length < 2) return;
     openSheet(`<h2>Switch child</h2><div class="list">${ks.map(k => `<button class="item" data-act="kid-pick" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)}</span></div>${k.id === S.kid ? '<div class="tm">✓</div>' : ''}</button>`).join('')}</div>`, {});
@@ -819,15 +855,16 @@ const ACT = {
       <div class="field"><label>Name</label><input id="kName" value="${esc(k.name)}"></div>
       <div class="field"><label>Birthday</label><input id="kBirth" type="date" value="${k.birth}"></div>
       <div class="field"><label>Icon</label><div class="chips" id="kEmoji">${emojis.map(e => `<button class="chip ${k.emoji === e ? 'on' : ''}" data-act="pick" data-v="${e}">${e}</button>`).join('')}</div></div>
+      <div class="field"><label>Bottle amounts in</label><div class="seg" id="kUnit"><button class="${k.unit !== 'ml' ? 'on' : ''}" data-act="seg" data-v="oz">Ounces (oz)</button><button class="${k.unit === 'ml' ? 'on' : ''}" data-act="seg" data-v="ml">Milliliters (ml)</button></div></div>
       <div class="row"><div class="field" style="flex:1"><label>Breast milk cal/oz</label><input id="kCalB" type="number" inputmode="decimal" value="${(k.cal || {}).breast || 20}"></div><div class="field" style="flex:1"><label>Formula cal/oz</label><input id="kCalF" type="number" inputmode="decimal" value="${(k.cal || {}).formula || 20}"></div></div>
-      <p class="note">Standard formula and breast milk are about 20 cal/oz. Check your formula can; some are 22–24. The oz total converts food using the breast milk number.</p>
+      <p class="note">Standard formula and breast milk are about 20 cal/oz. Check your formula can; some are 22–24. Food converts to a milk amount using the breast milk number. (1 oz ≈ 30 ml)</p>
       <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="kid-save">Save</button></div>`, { kid: k });
   },
   'kid-save'() {
     const k = SH.kid; k.name = $('#kName').value.trim(); k.birth = $('#kBirth').value;
     if (!k.name || !k.birth) return toast('Name and birthday please');
     const e = $('#kEmoji .on'); k.emoji = e ? e.dataset.v : '👶';
-    k.cal = { breast: parseFloat($('#kCalB').value) || 20, formula: parseFloat($('#kCalF').value) || 20 };
+    k.unit = $('#kUnit .on').dataset.v; k.cal = { breast: parseFloat($('#kCalB').value) || 20, formula: parseFloat($('#kCalF').value) || 20 };
     Store.save(k); S.kid = k.id; LS.set('kid', k.id); closeSheet();
   },
   'welcome-add'() {
@@ -891,12 +928,13 @@ function tick() {
   $$('[data-nurse]').forEach(el => { const r = Store.recs.get(el.dataset.nurse); if (r) el.textContent = fmtClock(nurseMs(r)); });
   if (SH && SH.live && SH.rec) $$('[data-nside]').forEach(el => el.textContent = fmtClock(el.dataset.nside === 'T' ? nurseMs(SH.rec) : nurseMs(SH.rec, el.dataset.nside)));
 }
-function themePref() { const t = LS.get('theme', 'fun'); return t === 'dark' ? 'fun' : t; }
+// "simple" follows the phone's light/dark setting; "fun" is the UNO look.
+function themePref() { return LS.get('look', 'simple') === 'fun' ? 'fun' : 'simple'; }
 function applyTheme() {
-  const t = themePref();
-  const fun = t === 'fun' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = fun ? 'fun' : 'light';
-  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', fun ? '#1c1446' : '#fff6ea'));
+  const t = themePref(), dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const th = t === 'fun' ? 'fun' : dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = th;
+  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', { fun: '#1c1446', dark: '#14161b', light: '#f3f4f6' }[th]));
 }
 function renderSyncDot() {
   const el = $('#syncDot'); if (!el) return;
