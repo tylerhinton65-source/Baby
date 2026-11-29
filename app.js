@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.10.0'; // keep in sync with version.json
+const APP_VERSION = '2.11.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -679,7 +679,7 @@ function todayView(kid) {
   }
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
   const topId = todays[0] && todays[0].id, fresh = S.lastTop && topId !== S.lastTop; S.lastTop = topId;
-  html += `<section class="recent w-recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div>${otherNote(kid)}<div class="tl ${fresh ? 'fresh' : ''}" data-swipe="1">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Log</b> button below to add something.</p>'}</div>${todays.length ? '<p class="swipehint">Swipe right to log again · left to delete</p>' : ''}</section>`;
+  html += `<section class="recent w-recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div>${otherNote(kid)}<div class="tl ${fresh ? 'fresh' : ''}" data-swipe="1">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Add</b> button below to add something.</p>'}</div>${todays.length ? '<p class="swipehint">Swipe right to log again · left to delete</p>' : ''}</section>`;
   return html;
 }
 
@@ -706,19 +706,25 @@ function calendarCard(kid) {
     <div class="cal">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="dow">${x}</span>`).join('')}${cells}</div>
     <div class="legend" style="justify-content:center;margin-top:10px"><span><i style="background:var(--c-bottle)"></i>Feeding</span><span><i style="background:var(--c-sleep)"></i>Sleep</span><span><i style="background:var(--c-diaper)"></i>Diaper</span><span><i style="background:var(--c-bath)"></i>Bath</span></div></div>`;
 }
+// Log tab: a compact day switcher on top, the day's entries front and center.
 function historyView(kid) {
-  const d0 = S.histDay, d1 = addDays(d0, 1), t = dayTotals(kid, d0);
+  const d0 = S.histDay, d1 = addDays(d0, 1), t = dayTotals(kid, d0), today = sod(Date.now());
   const list = evs(kid.id).filter(e => (e.start >= d0 && e.start < d1) || (e.type === 'sleep' && e.start < d0 && (e.end || Date.now()) > d0)).reverse();
-  return `${calendarCard(kid)}
-  <div class="card"><div class="dayhead"><div><div class="mid">${fmtDay(d0)}</div><div class="small muted">${new Date(d0).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div></div><button class="btn sm" data-act="add-past">+ Add</button></div>
-    <div class="stats" style="margin-top:10px">
-    <div class="stat"><b>≈ ${vol(t.eqOz, kid)}</b><span>${Math.round(t.totalCal)} cal total</span></div>
-    <div class="stat"><b>${t.diapers}</b><span>${t.wet} wet · ${t.dirty} dirty</span></div>
-    <div class="stat"><b>${fmtDur(t.napMs)}</b><span>${t.naps} naps</span></div>
-    <div class="stat"><b>${fmtDur(t.nightMs)}</b><span>night sleep</span></div>
-  </div></div>
-  <div class="card"><div class="list" data-swipe="1">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day. Tap + Add.</p>'}</div>
-  ${list.length ? '<p class="note" style="margin:8px 0 0">Tap any entry to change or delete it.</p>' : ''}</div>`;
+  const long = new Date(d0).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return `<div class="dpick"><button class="dp-ar" data-act="day" data-d="-1" aria-label="Previous day">‹</button>
+    <button class="dp-mid" data-act="open-cal"><b>${d0 === today ? 'Today' : d0 === addDays(today, -1) ? 'Yesterday' : long}</b><span>${d0 >= addDays(today, -1) ? long : 'tap for calendar'}</span></button>
+    <button class="dp-ar" data-act="day" data-d="1" ${d0 >= today ? 'disabled' : ''} aria-label="Next day">›</button>
+    <button class="dp-cal" data-act="open-cal" aria-label="Calendar">${svgI('history', true)}</button></div>
+  <div class="dstats">
+    <div><b>≈ ${vol(t.eqOz, kid)}</b><span>${Math.round(t.totalCal)} cal</span></div>
+    <div><b>${t.diapers}</b><span>${t.wet}W · ${t.dirty}D</span></div>
+    <div><b>${t.naps}</b><span>naps · ${fmtDur(t.napMs)}</span></div>
+    <div><b>${fmtDur(t.nightMs)}</b><span>night</span></div>
+  </div>
+  <section class="recent w-recent daylog"><div class="sec-h"><h3>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</h3><button class="lnkbtn" data-act="add-past">+ Add</button></div>
+    <div class="tl" data-swipe="1">${list.length ? list.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged this day. Tap + Add.</p>'}</div>
+    ${list.length ? '<p class="swipehint">Tap to edit · swipe right to log again · left to delete</p>' : ''}</section>
+  ${d0 !== today ? '<button class="btn ghost block sm" data-act="day-today" style="margin-top:4px">Jump to today</button>' : ''}`;
 }
 
 function sleepView(kid) {
@@ -871,6 +877,8 @@ const newEvent = (type, extra = {}) => ({ id: uid(), t: 'event', kid: curKid().i
 
 /* ---------------- quick picks (most-used entries) ---------------- */
 function topBottles(kid) {
+  // his usual formula bottles (oz); ml kids still get their most-used amounts
+  if (!useMl(kid)) return [[4.4, 'formula'], [5.5, 'formula'], [2, 'formula']].map(([oz, milk]) => ({ oz, amt: oz, milk }));
   const c = new Map();
   for (const e of evs(kid.id)) if (e.type === 'bottle' && +e.oz > 0) {
     const amt = toUnit(+e.oz, kid), milk = e.milk || 'formula', k = amt + '|' + milk;
@@ -936,7 +944,7 @@ const SHEETS = {
     const pg = pouchOrder(curKid());
     const grid = `<div class="field"><label>Pouches <span class="lh">tap again for 2</span></label><div class="pgrid" id="fPouch">${pg.map((x, k) => `<button class="pch" style="--pc:${x.f.color}" data-act="food-tap" data-id="${x.f.id}">${svgI('pouch')}<span class="pn">${esc(x.short || x.f.name)}</span><span class="pc">${x.f.cal} cal${k < 3 && x.n ? ' · <i>recent</i>' : ''}</span><b class="q"></b></button>`).join('')}</div></div>`;
     openSheet(`${rec ? title('food', true) : feedSwitch('food')}${timeField('fTime', r.start)}${grid}
-      <button type="button" class="addnote" data-act="show-other" ${hasOther ? 'hidden' : ''}>+ Other food</button>
+      <button type="button" class="addother" data-act="show-other" ${hasOther ? 'hidden' : ''}>${tileI('food', 'pop')}<span><b>Other food</b><small>Not a pouch? Pick a saved food or add a new one</small></span><span class="chev">›</span></button>
       <div id="otherWrap" ${hasOther ? '' : 'hidden'}>
       <div class="field"><label>Other foods (tap again for 2, 3…)</label><div class="chips" id="fFoods"></div></div>
       <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Apple mango pouch" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
@@ -969,10 +977,10 @@ const SHEETS = {
     const isRunning = r.updated && !r.end;
     openSheet(`${title('sleep', !!rec && !isRunning)}
       ${!rec ? `<div class="seg" id="fMode" style="margin-bottom:14px"><button class="on" data-act="sleep-mode" data-v="now">Start now</button><button data-act="sleep-mode" data-v="past">Log a past sleep</button></div>` : ''}
-      ${isRunning ? `<div class="card active" style="text-align:center"><div class="muted small">Asleep since ${fmtTime(r.start)}</div><div class="big timer" data-since="${r.start}"></div></div>` : ''}
+      ${isRunning ? `<div class="slpcard"><span class="sc-ic">${svgI('sleep')}</span><div><div class="sc-k">${r.night ? 'Asleep' : 'Napping'} since ${fmtTime(r.start)}</div><div class="sc-t timer" data-since="${r.start}"></div></div><span class="sc-stars">✦ · ✧</span></div>` : ''}
       <div id="fStartWrap" ${!rec ? 'hidden' : ''}>${timeField('fTime', r.start, 'Fell asleep')}</div>
       <div id="fEndWrap" ${!rec ? 'hidden' : ''}>${timeField('fEnd', r.end || Date.now(), isRunning ? 'Woke up (leave as now)' : 'Woke up')}</div>
-      <div class="field"><div class="seg" id="fNight"><button class="${!r.night ? 'on' : ''}" data-act="seg" data-v="nap">Nap</button><button class="${r.night ? 'on' : ''}" data-act="seg" data-v="night">Night sleep</button></div></div>
+      <div class="field"><div class="seg" id="fNight"><button class="${!r.night ? 'on' : ''}" data-act="seg" data-v="nap"><span class="sun">${svgI('wake')}</span> Nap</button><button class="${r.night ? 'on' : ''}" data-act="seg" data-v="night"><span class="moon">${svgI('sleep')}</span> Night sleep</button></div></div>
       <label class="toggle"><span>Fought it / took a long time to fall asleep</span><input type="checkbox" id="fFought" ${r.fought ? 'checked' : ''}></label>
       ${noteField(r.note)}
       ${!rec ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
@@ -985,9 +993,9 @@ const SHEETS = {
     const kid = curKid(), d0 = sod(Date.now()), today = evs(kid.id).filter(e => e.type === 'pump' && e.start >= d0 && e.id !== r.id);
     const tOz = today.reduce((a, e) => a + (+e.oz || 0), 0);
     const sum = rec ? '' : `<div class="psum"><div><b>${vol(tOz, kid)}</b><small>pumped today</small></div><div><b>${today.length}</b><small>session${today.length === 1 ? '' : 's'}</small></div><div><b>${last ? ago(last.start).replace(' ago', '') : '—'}</b><small>${last ? 'since last' : 'no pumps yet'}</small></div></div>`;
-    openSheet(`${title('pump', !!rec)}<p class="small muted" style="margin:-8px 0 12px">Tracked on its own. Pumping doesn't count as a feed.</p>${sum}${timeField('fTime', r.start)}${amountField(r.oz)}
-      <div class="field"><label>Minutes (optional)</label><input id="fMin" type="number" inputmode="numeric" placeholder="e.g. 15" value="${r.mins || ''}"></div>
-      <div class="field"><label>Side</label><div class="seg" id="fSide">${[['L', 'Left'], ['R', 'Right'], ['B', 'Both']].map(([k, l]) => `<button class="${(r.side || 'B') === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div>
+    openSheet(`${title('pump', !!rec)}<p class="small muted" style="margin:-8px 0 12px">Tracked on its own. Pumping doesn't count as a feed.</p>${sum}${timeField('fTime', r.start)}<div class="wcard pcard"><div class="wc-h">Amount pumped (${unitName(kid)})</div>${amountField(r.oz)}
+      <div class="row pmrow"><div class="pml">Minutes <small>optional</small></div><input id="fMin" type="number" inputmode="numeric" placeholder="—" value="${r.mins || ''}"></div>
+      <div class="field"><label>Side</label><div class="seg" id="fSide">${[['L', 'Left'], ['R', 'Right'], ['B', 'Both']].map(([k, l]) => `<button class="${(r.side || 'B') === k ? 'on' : ''}" data-act="seg" data-v="${k}">${l}</button>`).join('')}</div></div></div>
       ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'pump' });
   },
   more() { openSheet(`<h2>What are you logging?</h2>${logMenu(false)}`, { menu: 'more', dark: 1 }); },
@@ -1127,8 +1135,10 @@ const ACT = {
     r.items.forEach(i => { const f = i.food && Store.recs.get(i.food); if (f) { f.uses = (f.uses || 0) + 1; Store.save(f); } });
     Store.save(r); closeSheet(); toast(`🥣 Logged ${Math.round(calOf(r, curKid()))} cal`);
   },
-  cal(el) { const d = new Date(S.calMonth || sod(Date.now())); d.setDate(1); d.setMonth(d.getMonth() + +el.dataset.d); S.calMonth = d.getTime(); render(); },
-  'cal-day'(el) { S.histDay = +el.dataset.d; render(); },
+  cal(el) { const d = new Date(S.calMonth || sod(Date.now())); d.setDate(1); d.setMonth(d.getMonth() + +el.dataset.d); S.calMonth = d.getTime(); if (SH && SH.cal) $('#sheetBody').innerHTML = `<h2>Pick a day</h2>${calendarCard(curKid())}`; else render(); },
+  'cal-day'(el) { S.histDay = +el.dataset.d; S.calMonth = null; if (sheetOpen()) closeSheet(); else render(); },
+  'open-cal'() { S.calMonth = null; openSheet(`<h2>Pick a day</h2>${calendarCard(curKid())}`, { light: 1, cal: 1 }); },
+  'day-today'() { S.histDay = sod(Date.now()); render(); },
   edit(el) { const r = Store.recs.get(el.dataset.id); if (r) SHEETS[r.type]({ ...r, segs: r.segs ? r.segs.map(s => ({ ...s })) : undefined, items: r.items ? r.items.map(i => ({ ...i })) : undefined }); },
   'close-sheet'() { closeSheet(); },
   undo() { const f = UNDO; UNDO = null; $('#toast').hidden = true; if (f) f(); },
@@ -1303,7 +1313,7 @@ document.addEventListener('input', e => { if (e.target.id === 'fOz') updBottle()
 const REPEATABLE = ['bottle', 'food', 'diaper', 'pump', 'bath'];
 function repeatRec(id) {
   const r = Store.recs.get(id); if (!r) return;
-  if (!REPEATABLE.includes(r.type)) return toast('Use + Log for ' + TYPES[r.type].label.toLowerCase());
+  if (!REPEATABLE.includes(r.type)) return toast('Use + Add for ' + TYPES[r.type].label.toLowerCase());
   const c = JSON.parse(JSON.stringify(r)); c.id = uid(); c.start = Date.now(); delete c.updated; delete c.by; delete c.note; delete c.end;
   Store.save(c); toast(`Logged ${TYPES[r.type].label.toLowerCase()} again`, () => Store.remove(Store.recs.get(c.id)));
 }
