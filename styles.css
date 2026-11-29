@@ -429,3 +429,28 @@ body.has-dock #app{padding-bottom:calc(env(safe-area-inset-bottom) + 92px)}
 .w-recent .sec-h{margin:0 6px 4px}
 :root[data-theme="light"] .w-recent{background:#fff;border-color:#e2e4ea;box-shadow:0 8px 22px -12px rgba(40,30,90,.25)}
 :root[data-theme="dark"] .w-recent{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.14)}
+
+/* ======== v2.2 "Day" look: soft lavender-white, cards pop, deep purple tab bar ======== */
+:root[data-look="day"]{
+  --bg:#f3f0fa; --card:#ffffff; --ink:#1e1838; --sub:#6c6685; --line:#e5e0f1; --soft:#eeeaf8; --field:#f6f4fc;
+  --accent:#4b33b8; --accent-ink:#fff; --sheet:#ffffff; --tabbar:rgba(28,20,72,.97);
+  --glow:radial-gradient(70% 28% at 50% 0%,rgba(123,92,255,.16),transparent 75%),radial-gradient(40% 20% at 100% 30%,rgba(31,116,220,.07),transparent 70%),radial-gradient(40% 20% at 0% 70%,rgba(255,93,143,.05),transparent 70%);
+}
+:root[data-look="day"] body::before{background:#1c1446}
+/* widgets: lift off the page */
+:root[data-look="day"] .w{box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 14px 30px -14px rgba(50,30,120,.5),0 2px 6px rgba(50,30,120,.08)}
+:root[data-look="day"] .w-sleep:not(.asleep){background:linear-gradient(150deg,#ffffff,#e4dbff);--wb:#d9cffb;color:#2a1d66}
+:root[data-look="day"] .w-recent{background:#fff;border-color:#e5e0f1;box-shadow:0 14px 30px -18px rgba(50,30,120,.35)}
+:root[data-look="day"] .card{border-color:var(--line);box-shadow:0 10px 26px -18px rgba(50,30,120,.35)}
+:root[data-look="day"] .tl::before{background:linear-gradient(#e2dcf3,transparent)}
+:root[data-look="day"] .by{background:#efeaff;color:#4b33b8;box-shadow:none}
+/* deep purple tab bar */
+:root[data-look="day"] #tabs{border-top:0;box-shadow:0 -8px 24px -10px rgba(28,20,72,.45)}
+:root[data-look="day"] #tabs button{color:rgba(255,255,255,.6)}
+:root[data-look="day"] #tabs .tic{color:rgba(255,255,255,.6)}
+:root[data-look="day"] #tabs button.on,:root[data-look="day"] #tabs button.on .tic{color:#fff}
+:root[data-look="day"] #tabs button.on .tic{background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+:root[data-look="day"] #tabs .addb{color:#fff}
+:root[data-look="day"] #tabs .addb i{border-color:#1c1448}
+:root[data-look="day"] .sync-dot{background:#fff;box-shadow:0 2px 8px rgba(50,30,120,.12)}
+:root[data-look="day"] .seg button.on{background:var(--accent);color:#fff}

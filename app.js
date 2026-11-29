@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.1.0'; // keep in sync with version.json
+const APP_VERSION = '2.2.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -749,7 +749,7 @@ function settingsView(kid) {
   <div class="card"><h3>Sync between phones</h3>${syncBody}</div>
   <div class="card"><h3>This phone</h3>
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
-    <div class="field"><label>Look</label><div class="seg">${[['simple', 'Simple'], ['fun', '🎉 Fun (UNO)']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Look</label><div class="seg">${[['day', 'Day'], ['simple', 'Simple'], ['fun', 'Purple']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card"><h3>Saved foods</h3>${fs.length ? `<div class="list">${fs.map(f => `<div class="item"><span class="ic" style="background:var(--soft)">🥣</span><div class="tx"><b>${esc(f.name)}</b><span>${f.cal} cal per serving</span></div><button class="btn ghost sm" data-act="food-del" data-id="${f.id}">Remove</button></div>`).join('')}</div>` : '<p class="small muted">Foods you save while logging show up here.</p>'}</div>
   <div class="card"><h3>Backup</h3><p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
@@ -1201,12 +1201,16 @@ function tick() {
   if (SH && SH.live && SH.rec) $$('[data-nside]').forEach(el => el.textContent = fmtClock(el.dataset.nside === 'T' ? nurseMs(SH.rec) : nurseMs(SH.rec, el.dataset.nside)));
 }
 // "simple" follows the phone's light/dark setting; "fun" is the UNO look.
-function themePref() { return LS.get('look', 'simple') === 'fun' ? 'fun' : 'simple'; }
+// "day" = light lavender with the purple tab bar (default from v2.2).
+function themePref() {
+  if (!LS.get('lookV22')) { LS.set('lookV22', 1); LS.set('look', 'day'); }
+  const l = LS.get('look', 'day'); return ['fun', 'simple', 'day'].includes(l) ? l : 'day';
+}
 function applyTheme() {
   const t = themePref(), dark = matchMedia('(prefers-color-scheme: dark)').matches;
-  const th = t === 'fun' ? 'fun' : dark ? 'dark' : 'light';
-  document.documentElement.dataset.theme = th;
-  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', { fun: '#1c1446', dark: '#14161b', light: '#f3f4f6' }[th]));
+  const th = t === 'fun' ? 'fun' : t === 'day' ? 'light' : dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = th; document.documentElement.dataset.look = t;
+  $$('meta[name=theme-color]').forEach(m => m.setAttribute('content', (t === 'day' ? '#1c1446' : { fun: '#1c1446', dark: '#14161b', light: '#f3f4f6' }[th])));
 }
 function renderSyncDot() {
   const el = $('#syncDot'); if (!el) return;
