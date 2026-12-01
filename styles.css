@@ -809,3 +809,8 @@ button.tday:active{background:rgba(0,0,0,.05)}
 :root[data-look="night"] .wcard,:root[data-look="night"] .tcal{background:#d8cbbb}
 :root[data-look="night"] #tabs .addb i,:root[data-look="night"] .addday,:root[data-look="night"] #sheetWrap .sheet.navy .btn:not(.ghost):not(.danger){background:#b5673a;box-shadow:none}
 :root[data-look="night"] .seg button.on{background:#b5673a;color:#fff}
+
+/* food amount box (type .5 for half a pouch) */
+.fqin{width:50px;height:40px;min-height:40px;flex:none;padding:0 2px;border-radius:12px;text-align:center;font-size:18px;font-weight:900;margin:0 4px}
+.fqctl{flex:none;gap:0}
+#fItems .row.between > span:first-child{min-width:0;flex:1}

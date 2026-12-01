@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.17.0'; // keep in sync with version.json
+const APP_VERSION = '2.18.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -345,9 +345,10 @@ function calOf(e, kid) {
   return 0;
 }
 const ozEq = (cal, kid) => cal / calPer(kid, 'breast');
-// Pouch/food amounts can be quarters: 0.5 -> ½, 1.25 -> 1¼
+// Pouch/food amounts can be partial: 0.5 -> ½, 1.25 -> 1¼, 0.3 -> 0.3
 const FRAC = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
-function fmtQty(q) { q = Math.round((+q || 1) * 4) / 4; const w = Math.floor(q), f = FRAC[q - w] || ''; return (w ? String(w) : '') + f || '0'; }
+const rq = q => Math.round(q * 100) / 100;
+function fmtQty(q) { q = rq(+q || 1); const w = Math.floor(q), f = FRAC[rq(q - w)]; return f ? (w ? String(w) : '') + f : String(q); }
 const qtyTag = q => q === 1 ? '' : (q % 1 ? ' ' + fmtQty(q) : ' ×' + q);
 // Volumes are stored in oz; each kid can display/enter in oz or ml.
 const ML = 29.5735;
@@ -966,7 +967,7 @@ const SHEETS = {
     const r = rec || newEvent('food', { items: [] });
     const meals = [], hasOther = (r.items || []).some(i => !(Store.recs.get(i.food) || {}).pouch);
     const pg = pouchOrder(curKid());
-    const grid = `<div class="field"><label>Pouches <span class="lh">tap again for 2 · − for ½ or ¼</span></label><div class="pgrid" id="fPouch">${pg.map((x, k) => `<button class="pch" style="--pc:${x.f.color}" data-act="food-tap" data-id="${x.f.id}">${svgI('pouch')}<span class="pn">${esc(x.short || x.f.name)}</span><span class="pc">${x.f.cal} cal${k < 3 && x.n ? ' · <i>recent</i>' : ''}</span><b class="q"></b></button>`).join('')}</div></div>`;
+    const grid = `<div class="field"><label>Pouches <span class="lh">tap again for 2</span></label><div class="pgrid" id="fPouch">${pg.map((x, k) => `<button class="pch" style="--pc:${x.f.color}" data-act="food-tap" data-id="${x.f.id}">${svgI('pouch')}<span class="pn">${esc(x.short || x.f.name)}</span><span class="pc">${x.f.cal} cal${k < 3 && x.n ? ' · <i>recent</i>' : ''}</span><b class="q"></b></button>`).join('')}</div></div>`;
     openSheet(`${rec ? title('food', true) : feedSwitch('food')}${timeField('fTime', r.start)}${grid}
       <button type="button" class="addother" data-act="show-other" ${hasOther ? 'hidden' : ''}>${tileI('food', 'pop')}<span><b>Other food</b><small>Not a pouch? Pick a saved food or add a new one</small></span><span class="chev">›</span></button>
       <div id="otherWrap" ${hasOther ? '' : 'hidden'}>
@@ -1069,6 +1070,14 @@ function updBottle() {
   const cal = oz * calPer(kid, milk);
   $('#fCalTxt').textContent = `≈ ${Math.round(cal)} calories`;
 }
+const foodTot = (cal, kid) => `${Math.round(cal)} cal ≈ ${vol(ozEq(cal, kid), kid)} milk`;
+// Typing in an amount box: update totals/badges only, so the box keeps focus.
+function updFoodLive() {
+  const kid = curKid(), items = SH.items, cal = items.reduce((s, i) => s + i.cal * i.qty, 0);
+  $$('#fPouch .pch').forEach(b => { const it = items.find(i => i.food === b.dataset.id); if (it) $('.q', b).textContent = it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty; });
+  const sv = $('[data-act=save-sheet]'); if (sv && !SH.rec.updated) sv.textContent = `Log · ${Math.round(cal)} cal`;
+  const t = $('#fTot'); if (t) t.textContent = foodTot(cal, kid);
+}
 function updFood() {
   const kid = curKid(), items = SH.items;
   const fs = foods().filter(f => !f.pouch);
@@ -1077,8 +1086,8 @@ function updFood() {
   if (!fs.length) $('#fFoods').innerHTML = '<span class="small muted">No other saved foods yet. Add one below.</span>';
   else $('#fFoods').innerHTML = fs.map(f => { const it = items.find(i => i.food === f.id); return `<button class="chip ${it ? 'on' : ''}" data-act="food-tap" data-id="${f.id}">${esc(f.name)}${it ? `<span class="q">${it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty}</span>` : ''}</button>`; }).join('');
   const cal = items.reduce((s, i) => s + i.cal * i.qty, 0);
-  $('#fItems').innerHTML = items.length ? `<div class="card" style="background:var(--soft)">${items.map((it, ix) => `<div class="row between" style="padding:4px 0"><span><b>${esc(it.name)}</b> <span class="small muted">${it.cal} cal</span></span><span class="row"><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="-0.25" aria-label="Less">−</button><b class="fqty">${fmtQty(it.qty)}</b><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="0.25" aria-label="More">+</button></span></div>`).join('')}
-    <hr style="margin:8px 0"><div class="row between"><b>Total</b><b>${Math.round(cal)} cal ≈ ${vol(ozEq(cal, kid), kid)} milk</b></div></div>` : '';
+  $('#fItems').innerHTML = items.length ? `<div class="card" style="background:var(--soft)">${items.map((it, ix) => `<div class="row between" style="padding:4px 0"><span><b>${esc(it.name)}</b> <span class="small muted">${it.cal} cal</span></span><span class="row fqctl"><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="-1" aria-label="Less">−</button><input class="fqin" data-ix="${ix}" type="text" inputmode="decimal" value="${rq(it.qty)}" aria-label="How many"><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="1" aria-label="More">+</button></span></div>`).join('')}
+    <hr style="margin:8px 0"><div class="row between"><b>Total</b><b id="fTot">${foodTot(cal, kid)}</b></div></div>` : '';
 }
 function updNurse() {
   const r = SH && SH.rec, now = Date.now();
@@ -1211,7 +1220,7 @@ const ACT = {
     $('#fSleepSave').textContent = past ? 'Save' : 'Start sleep';
   },
   'food-tap'(el) { const f = Store.recs.get(el.dataset.id); const it = SH.items.find(i => i.food === f.id); if (it) it.qty++; else SH.items.push({ food: f.id, name: f.name, cal: f.cal, qty: 1 }); updFood(); },
-  'food-q'(el) { const it = SH.items[+el.dataset.ix]; it.qty = Math.round((it.qty + +el.dataset.d) * 4) / 4; if (it.qty <= 0) SH.items.splice(+el.dataset.ix, 1); updFood(); },
+  'food-q'(el) { const it = SH.items[+el.dataset.ix]; it.qty = rq(it.qty + +el.dataset.d); if (it.qty <= 0) SH.items.splice(+el.dataset.ix, 1); updFood(); },
   'food-new'() {
     const name = $('#fNewName').value.trim(), cal = parseFloat($('#fNewCal').value);
     if (!name || isNaN(cal)) return toast('Enter a name and calories');
@@ -1358,8 +1367,10 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled || el._noclick) return;
   const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el, e); }
 });
-document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el); });
-document.addEventListener('input', e => { if (e.target.id === 'fOz') updBottle(); if (e.target.classList.contains('ttime')) tpickSync(e.target.closest('.tpick')); });
+document.addEventListener('change', e => { if (e.target.classList.contains('fqin') && SH) { const ix = +e.target.dataset.ix, v = parseFloat(e.target.value); if (v > 0) e.target.value = rq(v); else { SH.items.splice(ix, 1); updFood(); } return; }
+ const el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el); });
+document.addEventListener('input', e => { if (e.target.classList.contains('fqin')) { const it = SH && SH.items[+e.target.dataset.ix], v = parseFloat(e.target.value); if (it && v > 0) { it.qty = rq(v); updFoodLive(); } return; }
+  if (e.target.id === 'fOz') updBottle(); if (e.target.classList.contains('ttime')) tpickSync(e.target.closest('.tpick')); });
 
 // Drag the sheet down (from its top, or anywhere when scrolled to the top) to close it.
 (function sheetSwipe() {
