@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.18.0'; // keep in sync with version.json
+const APP_VERSION = '2.19.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -311,6 +311,13 @@ const POUCHES = [
   ['hb-apl-kale-avo', 'Apples, Kale & Avocado', 80, '#4aa63a', 'Apple Kale Avocado'],
   ['hb-ban-pine-avo-gran', 'Bananas, Pineapple, Avocado & Granola', 100, '#86b828', 'Pineapple Avocado Granola'],
   ['hb-pear-kale-spin', 'Pears, Kale & Spinach', 60, '#1d7a4a', 'Pear Kale Spinach'],
+  ['hb-ban-swpot-papaya', 'Bananas, Sweet Potatoes & Papayas', 90, '#e8862a', 'Banana Sweet Potato Papaya'],
+  ['hb-pear-zuc-pea', 'Pears, Zucchini & Peas', 60, '#5f9e2f', 'Pear Zucchini Pea'],
+  ['hb-carr-straw-chick', 'Carrots, Strawberries & Chickpeas', 70, '#e0503a', 'Carrot Strawberry Chickpea'],
+  ['hb-sqsh-mango-papaya', 'Squash, Mangos & Papayas', 60, '#f0b020', 'Squash Mango Papaya'],
+  ['hb-sqsh-pear-apri', 'Squash, Pears & Apricots', 60, '#e39b3a', 'Squash Pear Apricot'],
+  ['hb-pear-pump-peach-gran', 'Pears, Pumpkin, Peaches & Granola', 70, '#c9772b', 'Pear Pumpkin Peach Granola'],
+  ['hb-ban-plum-gran', 'Bananas, Plums & Granola', 90, '#8a3f7a', 'Banana Plum Granola'],
 ];
 function seedPouches() {
   const add = [];
@@ -1003,14 +1010,15 @@ const SHEETS = {
     openSheet(`${title('sleep', !!rec && !isRunning)}
       ${!rec ? `<div class="seg" id="fMode" style="margin-bottom:14px"><button class="on" data-act="sleep-mode" data-v="now">Start now</button><button data-act="sleep-mode" data-v="past">Log a past sleep</button></div>` : ''}
       ${isRunning ? `<div class="slpcard"><span class="sc-ic">${svgI('sleep')}</span><div><div class="sc-k">${r.night ? 'Asleep' : 'Napping'} since ${fmtTime(r.start)}</div><div class="sc-t timer" data-since="${r.start}"></div></div><span class="sc-stars">✦ · ✧</span></div>` : ''}
-      <div id="fStartWrap" ${!rec ? 'hidden' : ''}>${timeField('fTime', r.start, 'Fell asleep')}</div>
+      ${!rec ? `<div class="field" id="fAgoWrap"><label>Fell asleep</label><div class="seg" id="fAgo">${[[0, 'Now'], [2, '2m'], [5, '5m'], [10, '10m'], ['c', 'Pick']].map(([v, l]) => `<button class="${v === 0 ? 'on' : ''}" data-act="sleep-ago" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
+      <div id="fStartWrap" ${!rec ? 'hidden' : ''}>${timeField('fTime', r.start, rec ? 'Fell asleep' : 'Fell asleep at')}</div>
       <div id="fEndWrap" ${!rec ? 'hidden' : ''}>${timeField('fEnd', r.end || Date.now(), isRunning ? 'Woke up (leave as now)' : 'Woke up')}</div>
       <div class="field"><div class="seg" id="fNight"><button class="${!r.night ? 'on' : ''}" data-act="seg" data-v="nap"><span class="sun">${svgI('wake')}</span> Nap</button><button class="${r.night ? 'on' : ''}" data-act="seg" data-v="night"><span class="moon">${svgI('sleep')}</span> Night sleep</button></div></div>
       <label class="toggle"><span>Fought it / took a long time to fall asleep</span><input type="checkbox" id="fFought" ${r.fought ? 'checked' : ''}></label>
       ${noteField(r.note)}
       ${!rec ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
       <div class="actions">${rec ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet" id="fSleepSave">${isRunning ? 'Wake up' : rec ? 'Save' : 'Start sleep'}</button></div>`,
-      { rec: r, type: 'sleep', mode: rec ? 'edit' : 'now', running: isRunning });
+      { rec: r, type: 'sleep', mode: rec ? 'edit' : 'now', running: isRunning, ago: 0 });
   },
   pump(rec) {
     const last = [...evs(curKid().id)].reverse().find(e => e.type === 'pump');
@@ -1105,7 +1113,11 @@ function saveSheet() {
   switch (st.type) {
     case 'bottle': r.oz = fromUnit(parseFloat($('#fOz').value) || 0, curKid()); r.milk = $('#fMilk .on').dataset.v; break;
     case 'pump': r.oz = fromUnit(parseFloat($('#fOz').value) || 0, curKid()); r.side = $('#fSide .on').dataset.v; { const mn = parseInt($('#fMin').value); mn > 0 ? r.mins = mn : delete r.mins; } break;
-    case 'food': if (!st.items.length) return toast('Add at least one food'); r.items = st.items;
+    case 'food': {
+      const nn = $('#fNewName'), nc = $('#fNewCal');
+      if (nn && nn.value.trim()) { if (isNaN(parseFloat(nc.value))) return toast('Enter calories for ' + nn.value.trim()); ACT['food-new'](); }
+    }
+      if (!st.items.length) return toast('Add at least one food'); r.items = st.items;
       st.items.forEach(i => { const f = Store.recs.get(i.food); if (f && !r.updated) { f.uses = (f.uses || 0) + 1; Store.save(f); } }); break;
     case 'diaper': r.kind = $('#fKind .on').dataset.v;
       if (r.kind === 'dirty' || r.kind === 'both') { const c = $('#fColor .on'), k = $('#fCons .on'); c ? r.color = c.dataset.v : delete r.color; k ? r.consistency = k.dataset.v : delete r.consistency; r.blowout = $('#fBlow').checked; }
@@ -1113,7 +1125,7 @@ function saveSheet() {
       r.rash = $('#fRash').checked; break;
     case 'sleep': {
       r.night = $('#fNight .on').dataset.v === 'night'; r.fought = $('#fFought').checked;
-      if (st.mode === 'now') { r.start = Date.now(); r.end = null; }
+      if (st.mode === 'now') { const now = Date.now(); r.start = st.ago === 'c' ? (isNaN(t) ? now : Math.min(t, now)) : now - (+st.ago || 0) * M; r.end = null; }
       else if (st.running) { const e = fromInput($('#fEnd').value); r.end = isNaN(e) ? Date.now() : Math.min(e, Date.now()); }
       else { const e = fromInput($('#fEnd').value); if (isNaN(e) || e <= r.start) return toast('Wake-up time must be after fall-asleep time'); r.end = e; }
       if (r.end && r.end <= r.start) return toast('Wake-up time must be after fall-asleep time');
@@ -1215,9 +1227,16 @@ const ACT = {
   'sleep-mode'(el) {
     if (!$('#fMode')) return;
     SH.mode = el.dataset.v; $$('#fMode button').forEach(b => b.classList.toggle('on', b.dataset.v === el.dataset.v));
-    const past = el.dataset.v === 'past'; $('#fStartWrap').hidden = !past; $('#fEndWrap').hidden = !past;
+    const past = el.dataset.v === 'past'; $('#fStartWrap').hidden = !past && SH.ago !== 'c'; $('#fEndWrap').hidden = !past; $('#fAgoWrap').hidden = past;
+    if (!past && SH.ago === 'c') setTime('fTime', Date.now());
     if (past) { const b = baseNow(); setTime('fTime', b - H); setTime('fEnd', b); }
     $('#fSleepSave').textContent = past ? 'Save' : 'Start sleep';
+  },
+  'sleep-ago'(el) {
+    const v = el.dataset.v; SH.ago = v === 'c' ? 'c' : +v;
+    $$('#fAgo button').forEach(b => b.classList.toggle('on', b === el));
+    $('#fStartWrap').hidden = v !== 'c';
+    if (v === 'c') setTime('fTime', Date.now() - 5 * M);
   },
   'food-tap'(el) { const f = Store.recs.get(el.dataset.id); const it = SH.items.find(i => i.food === f.id); if (it) it.qty++; else SH.items.push({ food: f.id, name: f.name, cal: f.cal, qty: 1 }); updFood(); },
   'food-q'(el) { const it = SH.items[+el.dataset.ix]; it.qty = rq(it.qty + +el.dataset.d); if (it.qty <= 0) SH.items.splice(+el.dataset.ix, 1); updFood(); },
