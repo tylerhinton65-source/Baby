@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.22.0'; // keep in sync with version.json
+const APP_VERSION = '2.23.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -287,8 +287,8 @@ const feedSwitch = cur => `<div class="fsw">${FEEDS.map(t => `<button class="${t
 const icon = type => tileI(type, 'pop');
 const tile = (type, sub, extra = '') => `<button class="qa" style="--tc:${TYPES[type].color}" data-act="add" data-type="${type}" ${extra}><span class="oval"><span>${TYPES[type].icon}</span></span>${TYPES[type].label}<small>${sub || '&nbsp;'}</small></button>`;
 
-let _ev = null;
-function invalidate() { _ev = null; }
+let _ev = null, _nm = null;
+function invalidate() { _ev = null; _nm = null; }
 function evs(kidId) {
   if (!_ev) {
     _ev = new Map();
@@ -372,8 +372,9 @@ function dayTotals(kid, d0) {
   for (const e of evs(kid.id)) {
     if (e.type === 'sleep') {
       const s = Math.max(e.start, d0), en = Math.min(e.end || now, d1);
-      if (en > s) e.night ? t.nightMs += en - s : t.napMs += en - s;
-      if (!e.night && e.start >= d0 && e.start < d1) t.naps++;
+      const nt = isNight(e);
+      if (en > s) nt ? t.nightMs += en - s : t.napMs += en - s;
+      if (!nt && e.start >= d0 && e.start < d1) t.naps++;
       continue;
     }
     if (e.start < d0 || e.start >= d1) continue;
@@ -406,7 +407,7 @@ const sleepsOf = kid => evs(kid.id).filter(e => e.type === 'sleep');
 function morningWake(kid, d0) {
   let best = null;
   for (const e of evs(kid.id)) {
-    if (e.type === 'sleep' && e.night && e.end && e.end >= d0 + 4 * H && e.end <= d0 + 12 * H) best = Math.max(best || 0, e.end);
+    if (e.type === 'sleep' && isNight(e) && e.end && e.end >= d0 + 4 * H && e.end <= d0 + 12 * H) best = Math.max(best || 0, e.end);
     if (e.type === 'wake' && e.start >= d0 + 3 * H && e.start <= d0 + 13 * H) best = Math.max(best || 0, e.start);
   }
   return best;
@@ -417,10 +418,30 @@ const NIGHT_GAP = 60 * M, NIGHT_CUTOFF_H = 11;
 function nightContinues(kid, t) {
   if (new Date(t).getHours() >= NIGHT_CUTOFF_H) return null;
   const prev = sleepsOf(kid).filter(e => e.end && e.end <= t + M).sort((a, b) => b.end - a.end)[0];
-  return prev && prev.night && t - prev.end <= NIGHT_GAP ? prev : null;
+  return prev && isNight(prev) && t - prev.end <= NIGHT_GAP ? prev : null;
 }
-const bedtimeOf = (kid, d0) => sleepsOf(kid).find(e => e.night && e.start >= d0 + 15 * H && e.start < d0 + 28 * H) || null;
-const napsBetween = (kid, a, b) => sleepsOf(kid).filter(e => !e.night && e.start >= a && e.start < b);
+// Night or nap, as the app should count it. Older entries saved as a "nap" that really
+// continued the night (back down within an hour of a night wake, before 11 AM) count as night,
+// unless a parent picked Nap on purpose (napForced). Chains, so 5:00 and 6:30 wakes both merge.
+function isNight(e) {
+  if (e.night) return true;
+  if (e.napForced) return false;
+  if (!_nm) {
+    _nm = new Set(); evs(''); // make sure the event cache is built
+    for (const list of _ev.values()) {
+      let nightEnd = null;
+      for (const x of list) {
+        if (x.type !== 'sleep') continue;
+        const cont = !x.night && !x.napForced && nightEnd != null && x.start >= nightEnd - M && x.start - nightEnd <= NIGHT_GAP && new Date(x.start).getHours() < NIGHT_CUTOFF_H;
+        if (cont) _nm.add(x.id);
+        nightEnd = (x.night || cont) && x.end ? x.end : null;
+      }
+    }
+  }
+  return _nm.has(e.id);
+}
+const bedtimeOf = (kid, d0) => sleepsOf(kid).find(e => isNight(e) && e.start >= d0 + 15 * H && e.start < d0 + 28 * H) || null;
+const napsBetween = (kid, a, b) => sleepsOf(kid).filter(e => !isNight(e) && e.start >= a && e.start < b);
 
 function dayRecord(kid, d0) {
   const w = morningWake(kid, d0); if (!w) return null;
@@ -458,7 +479,7 @@ function predict(kid) {
   const now = Date.now(), d0 = sod(now);
   const plan = resolvePlan(kid), W = windowsFor(kid, plan.n);
   const running = sleepsOf(kid).find(e => !e.end);
-  if (running && running.night) return { state: 'night', running, plan, W };
+  if (running && isNight(running)) return { state: 'night', running, plan, W };
   const bed = bedtimeOf(kid, d0);
   if (bed) return { state: 'done', bed, plan, W };
   let wake = morningWake(kid, d0), estWake = false;
@@ -492,7 +513,7 @@ function predict(kid) {
   if (dropped) tip = `Running late today, so the schedule skips ${dropped > 1 ? dropped + ' naps' : 'the last nap'} to keep bedtime reasonable.`;
   else if (next && next.kind === 'nap' && plan.n >= 3 && next.i === plan.n - 1 && next.start >= d0 + 17.5 * H)
     tip = 'This last nap is landing late. Option: skip it and do an earlier bedtime instead.';
-  const runNap = running && !running.night ? running : null;
+  const runNap = running && !isNight(running) ? running : null;
   if (estWake && !tip) tip = `No wake-up logged today, so this guesses ${fmtTime(wake)}. Log it for better predictions.`;
   return { state: runNap ? 'napping' : 'awake', items, next, plan, W, running: runNap, wake, tip, total };
 }
@@ -532,7 +553,7 @@ function describe(e, kid) {
     case 'bottle': return `${vol(+e.oz || 0, kid)} ${e.milk === 'breast' ? 'breast milk' : e.milk === 'mixed' ? 'mixed' : 'formula'} · ${Math.round(calOf(e, kid))} cal`;
     case 'food': { const c = calOf(e, kid); return `${(e.items || []).map(i => i.name + qtyTag(+i.qty || 1)).join(', ') || 'Food'} · ${Math.round(c)} cal (≈${vol(ozEq(c, kid), kid)})`; }
     case 'diaper': { const k = { wet: 'Wet', dirty: 'Dirty', both: 'Wet + dirty', dry: 'Dry' }[e.kind] || 'Diaper'; return [k, e.color, e.consistency, e.blowout ? 'blowout' : '', e.rash ? 'rash' : ''].filter(Boolean).join(' · '); }
-    case 'sleep': return (e.night ? 'Night sleep' : 'Nap') + (e.end ? ' · ' + fmtDur(e.end - e.start) : ' · sleeping now') + (e.fought ? ' · fought it' : '');
+    case 'sleep': return (isNight(e) ? 'Night sleep' : 'Nap') + (e.end ? ' · ' + fmtDur(e.end - e.start) : ' · sleeping now') + (e.fought ? ' · fought it' : '');
     case 'pump': return `${vol(+e.oz || 0, kid)} pumped${e.mins ? ' · ' + e.mins + ' min' : ''}${e.side ? ' · ' + { L: 'left', R: 'right', B: 'both sides' }[e.side] : ''}`;
     case 'bath': return 'Bath';
     case 'wake': return 'Up for the day';
@@ -571,7 +592,7 @@ function welcomeView() {
 function sleepWidget(kid, p) {
   const sl = sleepsOf(kid), running = sl.find(e => !e.end), list = evs(kid.id);
   if (running) {
-    return `<div class="w w-sleep asleep" data-act="add" data-type="sleep"><div class="k">${running.night ? 'Asleep' : 'Napping'}</div>
+    return `<div class="w w-sleep asleep" data-act="add" data-type="sleep"><div class="k">${isNight(running) ? 'Asleep' : 'Napping'}</div>
       <div class="v"><span data-since="${running.start}"></span></div><div class="s">since ${fmtTime(running.start)}</div>
       <button class="wbtn" data-act="end-sleep" data-id="${running.id}" style="--tc:var(--c-wake)"><span class="sun">${svgI('wake')}</span> Wake up</button></div>`;
   }
@@ -581,7 +602,7 @@ function sleepWidget(kid, p) {
   let sub = '';
   if (p.state === 'nowake') sub = `<span class="lnk" data-act="add" data-type="wake">Log wake-up ›</span>`;
   else if (p.state === 'done') sub = `bedtime was ${fmtTime(p.bed.start)}`;
-  else if (lastSleep && awake === lastSleep.end) sub = `woke ${fmtTime(awake)} · ${lastSleep.night ? 'night' : 'nap'} was ${fmtDur(lastSleep.end - lastSleep.start)}`;
+  else if (lastSleep && awake === lastSleep.end) sub = `woke ${fmtTime(awake)} · ${isNight(lastSleep) ? 'night' : 'nap'} was ${fmtDur(lastSleep.end - lastSleep.start)}`;
   return `<div class="w w-sleep" data-act="add" data-type="sleep"><span class="deco">${svgI('wake')}</span><div class="k">Awake for</div>
     <div class="v">${awake ? `<span data-since="${awake}"></span>` : '—'}</div><div class="s">${sub || (awake ? 'since ' + fmtTime(awake) : 'log a sleep to start')}</div>
     <span class="wbtn solid" style="--tc:var(--c-sleep)">${svgI('sleep')} Start sleep</span></div>`;
@@ -604,7 +625,7 @@ function fedWidget(kid) {
 function soFar(kid, d0, upto) {
   const end = d0 + upto, now = Date.now(); let oz = 0, nap = 0;
   for (const e of evs(kid.id)) {
-    if (e.type === 'sleep' && !e.night) { const a = Math.max(e.start, d0), b2 = Math.min(e.end || now, end); if (b2 > a) nap += b2 - a; continue; }
+    if (e.type === 'sleep' && !isNight(e)) { const a = Math.max(e.start, d0), b2 = Math.min(e.end || now, end); if (b2 > a) nap += b2 - a; continue; }
     if (e.start < d0 || e.start >= end) continue;
     if (e.type === 'bottle') oz += +e.oz || 0; else if (e.type === 'food') oz += ozEq(calOf(e, kid), kid);
   }
@@ -641,7 +662,7 @@ function otherNote(kid) {
 function feedGuess(kid) {
   const now = Date.now(), feeds = evs(kid.id).filter(e => e.type === 'bottle' || e.type === 'nurse');
   const times = []; for (const e of feeds) { const t = e.start; if (!times.length || t - times[times.length - 1] > 45 * M) times.push(t); else times[times.length - 1] = t; }
-  const nights = sleepsOf(kid).filter(e => e.night);
+  const nights = sleepsOf(kid).filter(isNight);
   const gaps = [];
   for (let i = 1; i < times.length; i++) {
     const a = times[i - 1], b = times[i]; if (b < now - 4 * D) continue;
@@ -1027,9 +1048,10 @@ const SHEETS = {
     const kid = curKid();
     const running = sleepsOf(kid).find(e => !e.end);
     if (!rec && running) return SHEETS.sleep(running);
-    const r = rec || newEvent('sleep', { end: null });
+    let r = rec || newEvent('sleep', { end: null });
     const h = new Date(r.start).getHours(), cont = !rec && nightContinues(kid, r.start);
     if (r.night == null) r.night = !!cont || h >= 18 || h < 5;
+    else if (rec && !r.night && isNight(r)) r = { ...r, night: true }; // older entry the night rule now counts as night
     const isRunning = r.updated && !r.end;
     openSheet(`${title('sleep', !!rec && !isRunning)}
       ${!rec ? `<div class="seg" id="fMode" style="margin-bottom:14px"><button class="on" data-act="sleep-mode" data-v="now">Start now</button><button data-act="sleep-mode" data-v="past">Log a past sleep</button></div>` : ''}
@@ -1149,6 +1171,7 @@ function saveSheet() {
       r.rash = $('#fRash').checked; break;
     case 'sleep': {
       r.night = $('#fNight .on').dataset.v === 'night'; r.fought = $('#fFought').checked;
+      if (r.night) delete r.napForced; else if (st.nightTouched) r.napForced = true;
       if (st.mode === 'now') { const now = Date.now(); r.start = isNaN(t) || $('#fTime').value === st.t0 ? now : Math.min(t, now); r.end = null; }
       else if (st.running) { const e = fromInput($('#fEnd').value); r.end = isNaN(e) ? Date.now() : Math.min(e, Date.now()); }
       else { const e = fromInput($('#fEnd').value); if (isNaN(e) || e <= r.start) return toast('Wake-up time must be after fall-asleep time'); r.end = e; }
