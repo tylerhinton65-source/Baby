@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.21.0'; // keep in sync with version.json
+const APP_VERSION = '2.22.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -410,6 +410,14 @@ function morningWake(kid, d0) {
     if (e.type === 'wake' && e.start >= d0 + 3 * H && e.start <= d0 + 13 * H) best = Math.max(best || 0, e.start);
   }
   return best;
+}
+// Early-morning wake that's really part of the night: he woke from night sleep and is going
+// back down within an hour, before late morning. Returns the night stretch it continues, or null.
+const NIGHT_GAP = 60 * M, NIGHT_CUTOFF_H = 11;
+function nightContinues(kid, t) {
+  if (new Date(t).getHours() >= NIGHT_CUTOFF_H) return null;
+  const prev = sleepsOf(kid).filter(e => e.end && e.end <= t + M).sort((a, b) => b.end - a.end)[0];
+  return prev && prev.night && t - prev.end <= NIGHT_GAP ? prev : null;
 }
 const bedtimeOf = (kid, d0) => sleepsOf(kid).find(e => e.night && e.start >= d0 + 15 * H && e.start < d0 + 28 * H) || null;
 const napsBetween = (kid, a, b) => sleepsOf(kid).filter(e => !e.night && e.start >= a && e.start < b);
@@ -902,9 +910,19 @@ function miniCal(id, sel, month) {
   return `<div class="tc-head"><button type="button" data-act="tcalm" data-d="-1">‹</button><b>${m0.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b><button type="button" data-act="tcalm" data-d="1" ${next.getTime() > today ? 'disabled' : ''}>›</button></div>
     <div class="tc-grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="dow">${x}</span>`).join('')}${cells}</div>`;
 }
+const nightHint = prev => `Woke ${fmtTime(prev.end)} and going back down within an hour, so this counts as more night sleep. Tap Nap if it's really a nap.`;
+// New sleep sheet: re-pick Nap / Night sleep from the fall-asleep time, unless a parent already tapped one.
+function sleepAutoNight() {
+  if (!SH || SH.type !== 'sleep' || SH.mode === 'edit' || SH.running || SH.nightTouched || !$('#fNight')) return;
+  const t = fromInput($('#fTime').value); if (isNaN(t)) return;
+  const cont = nightContinues(curKid(), t), h = new Date(t).getHours(), night = !!cont || h >= 18 || h < 5;
+  $$('#fNight button').forEach(b => b.classList.toggle('on', (b.dataset.v === 'night') === night));
+  const hint = $('#fNightHint'); if (hint) { hint.hidden = !cont; hint.textContent = cont ? nightHint(cont) : ''; }
+}
 function tpickSync(box) {
   const day = +$('.tday', box).dataset.d, [h, m] = ($('.ttime', box).value || '00:00').split(':').map(Number);
   const d = new Date(day); d.setHours(h || 0, m || 0, 0, 0); $('#' + box.dataset.for).value = toInput(d.getTime());
+  if (box.dataset.for === 'fTime') sleepAutoNight();
 }
 function setTime(id, ms) { const box = $(`.tpick[data-for="${id}"]`); $('#' + id).value = toInput(ms); if (box) box.innerHTML = tpickInner(id, ms); }
 const noteField = v => `<button type="button" class="addnote" data-act="show-note" ${v ? 'hidden' : ''}>+ Add a note</button><div class="field" id="noteWrap" ${v ? '' : 'hidden'}><label>Note</label><textarea id="fNote" placeholder="Optional">${esc(v || '')}</textarea></div>`;
@@ -1010,15 +1028,16 @@ const SHEETS = {
     const running = sleepsOf(kid).find(e => !e.end);
     if (!rec && running) return SHEETS.sleep(running);
     const r = rec || newEvent('sleep', { end: null });
-    const h = new Date(r.start).getHours();
-    if (r.night == null) r.night = h >= 18 || h < 5;
+    const h = new Date(r.start).getHours(), cont = !rec && nightContinues(kid, r.start);
+    if (r.night == null) r.night = !!cont || h >= 18 || h < 5;
     const isRunning = r.updated && !r.end;
     openSheet(`${title('sleep', !!rec && !isRunning)}
       ${!rec ? `<div class="seg" id="fMode" style="margin-bottom:14px"><button class="on" data-act="sleep-mode" data-v="now">Start now</button><button data-act="sleep-mode" data-v="past">Log a past sleep</button></div>` : ''}
       ${isRunning ? `<div class="slpcard"><span class="sc-ic">${svgI('sleep')}</span><div><div class="sc-k">${r.night ? 'Asleep' : 'Napping'} since ${fmtTime(r.start)}</div><div class="sc-t timer" data-since="${r.start}"></div></div><span class="sc-stars">✦ · ✧</span></div>` : ''}
       <div id="fStartWrap">${timeField('fTime', r.start, 'Fell asleep')}</div>
       <div id="fEndWrap" ${!rec ? 'hidden' : ''}>${timeField('fEnd', r.end || Date.now(), isRunning ? 'Woke up (leave as now)' : 'Woke up')}</div>
-      <div class="field"><div class="seg" id="fNight"><button class="${!r.night ? 'on' : ''}" data-act="seg" data-v="nap"><span class="sun">${svgI('wake')}</span> Nap</button><button class="${r.night ? 'on' : ''}" data-act="seg" data-v="night"><span class="moon">${svgI('sleep')}</span> Night sleep</button></div></div>
+      <div class="field"><div class="seg" id="fNight"><button class="${!r.night ? 'on' : ''}" data-act="seg" data-v="nap"><span class="sun">${svgI('wake')}</span> Nap</button><button class="${r.night ? 'on' : ''}" data-act="seg" data-v="night"><span class="moon">${svgI('sleep')}</span> Night sleep</button></div>
+        <p class="note" id="fNightHint" style="margin:6px 2px 0" ${cont ? '' : 'hidden'}>${cont ? nightHint(cont) : ''}</p></div>
       <label class="toggle"><span>Fought it / took a long time to fall asleep</span><input type="checkbox" id="fFought" ${r.fought ? 'checked' : ''}></label>
       ${noteField(r.note)}
       ${!rec ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
@@ -1226,7 +1245,8 @@ const ACT = {
     d.setHours(c.getHours(), c.getMinutes(), 0, 0); setTime(id, d.getTime());
   },
   tday(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); tpickSync(el.closest('.tpick')); },
-  seg(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); if (SH && SH.type === 'bottle') updBottle(); },
+  seg(el) { $$('button', el.parentNode).forEach(b => b.classList.toggle('on', b === el)); if (SH && SH.type === 'bottle') updBottle();
+    if (SH && SH.type === 'sleep' && el.parentNode.id === 'fNight') { SH.nightTouched = true; const hint = $('#fNightHint'); if (hint) hint.hidden = true; } },
   kind(el) { $$('#fKind .bigbtn').forEach(b => b.classList.toggle('on', b === el)); $('#fPoo').hidden = !['dirty', 'both'].includes(el.dataset.v); },
   pick(el) { const on = el.classList.contains('on'); $$('.chip', el.parentNode).forEach(b => b.classList.remove('on')); if (!on) el.classList.add('on'); },
   'sleep-mode'(el) {
@@ -1235,6 +1255,7 @@ const ACT = {
     const past = el.dataset.v === 'past'; $('#fEndWrap').hidden = !past;
     if (!past) { setTime('fTime', Date.now()); SH.t0 = $('#fTime').value; }
     if (past) { const b = baseNow(); setTime('fTime', b - H); setTime('fEnd', b); }
+    sleepAutoNight();
     $('#fSleepSave').textContent = past ? 'Save' : 'Start sleep';
   },
   'food-tap'(el) { const f = Store.recs.get(el.dataset.id); const it = SH.items.find(i => i.food === f.id); if (it) it.qty++; else SH.items.push({ food: f.id, name: f.name, cal: f.cal, qty: 1 }); updFood(); },
