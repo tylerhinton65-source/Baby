@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.20.0'; // keep in sync with version.json
+const APP_VERSION = '2.21.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -807,7 +807,13 @@ function bars(days, series, unit, fmt = v => round1(v)) {
   let svg = `<svg class="chart" viewBox="0 0 ${W} ${Hh + pad}">`;
   days.forEach((d, i) => {
     let y = Hh; const x = 5 + i * bw + bw * 0.15, w = bw * 0.7;
-    series.forEach(se => { const v = d[se.k] || 0, h = v / max * (Hh - 16); if (h > 0) { y -= h; svg += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${se.c}"/>`; } });
+    // stacked segments meet flush; only the top of the whole bar gets rounded corners
+    const segs = series.map(se => ({ c: se.c, h: (d[se.k] || 0) / max * (Hh - 16) })).filter(g => g.h > 0);
+    segs.forEach((g, j) => {
+      y -= g.h;
+      if (j < segs.length - 1) svg += `<rect x="${x}" y="${y}" width="${w}" height="${g.h + 0.5}" fill="${g.c}"/>`;
+      else { const r = Math.min(3, g.h, w / 2); svg += `<path d="M${x} ${y + g.h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + g.h}Z" fill="${g.c}"/>`; }
+    });
     const tot = series.reduce((s, se) => s + (d[se.k] || 0), 0);
     if (n <= 14 && tot) svg += `<text x="${x + w / 2}" y="${y - 3}" font-size="9" text-anchor="middle" fill="var(--sub)">${fmt(tot)}</text>`;
     if (n <= 14 || i % 5 === 0) svg += `<text x="${x + w / 2}" y="${Hh + 14}" font-size="9" text-anchor="middle" fill="var(--sub)">${d.lbl}</text>`;
