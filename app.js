@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.26.0'; // keep in sync with version.json
+const APP_VERSION = '2.27.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1235,7 +1235,7 @@ const vqRow = () => `<div class="vqrow"><button class="vqmic" data-act="vq-voice
 const VQ_NUM = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 };
 function vqNorm(s) {
   s = ' ' + String(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[,!?;"“”]/g, ' ') + ' ';
-  s = s.replace(/\b(a|p)\.\s?m\.?/g, '$1m').replace(/(\d)\s*(a|p)\s?m\b/g, '$1 $2m')
+  s = s.replace(/\b(a|p)\.\s?m\.?/g, '$1m').replace(/(\d)\s*(a|p)\s?m\b/g, '$1 $2m').replace(/\.(?=\s)/g, ' ')
     .replace(/\b(dialers?|dyers?|diapers|diaper's|diaber|dipers?|dippers?|diapered|die per|dye per)\b/g, 'diaper')
     .replace(/\b(missy|messie|massy)\b/g, 'messy').replace(/\bpoopy\b|\bpooped\b|\bpoo\b/g, 'poop').replace(/\bpeed\b|\bpee pee\b/g, 'pee')
     .replace(/\b(formulas|former la|for mula)\b/g, 'formula').replace(/\bbreastmilk\b/g, 'breast milk')
@@ -1266,8 +1266,9 @@ function vqTimes(s) {
   take(/\b(?:at|around|about|from|@)?\s*(\d{1,2}):(\d{2})\s*(am|pm)?\b/g, m => +m[1] < 24 && +m[2] < 60 && { h: +m[1], mi: +m[2], ap: m[3] });
   take(/\b(?:at|around|about|from|@)?\s*(\d{1,2})(\d{2})\s*(am|pm)\b/g, m => +m[1] <= 12 && +m[2] < 60 && { h: +m[1], mi: +m[2], ap: m[3] });
   take(/\b(?:at|around|about|from|@)?\s*(\d{1,2})\s*(am|pm)\b/g, m => +m[1] <= 12 && { h: +m[1], mi: 0, ap: m[2] });
-  take(/\b(?:at|around|about|@)\s+(\d{1,2})(\d{2})\b(?!\s*(?:oz|ml))/g, m => +m[1] <= 12 && +m[2] < 60 && { h: +m[1], mi: +m[2] });
+  take(/\b(?:at|around|about|@)\s+(\d{1,2})(\d{2})\b(?!\s*(?:oz|ml))/g, m => +m[1] <= 23 && +m[2] < 60 && { h: +m[1], mi: +m[2] });
   take(/\b(?:at|around|about|@)\s+(\d{1,2})(?:\s+(\d{2}))?\b(?!\s*(?:oz|ml|\.\d|minutes?|mins?|hours?))/g, m => +m[1] <= 23 && { h: +m[1], mi: +(m[2] || 0) });
+  take(/\bfrom\s+(\d{1,2})(?:\s+(\d{2}))?\b(?=\s+(?:to|until|till|-|–)\s)/g, m => +m[1] <= 23 && { h: +m[1], mi: +(m[2] || 0) });
   take(/\b(?:to|until|till|-|–)\s+(\d{1,2})(?:\s+(\d{2}))?\b(?!\s*(?:oz|ml|\.\d|minutes?|mins?))/g, m => found.length && +m[1] <= 23 && { h: +m[1], mi: +(m[2] || 0) });
   const yest = /\b(yesterday|last night)\b/.test(s);
   found.sort((a, b) => a.i - b.i);
@@ -1275,7 +1276,8 @@ function vqTimes(s) {
   let ref = now; const out = [];
   for (let k = found.length - 1; k >= 0; k--) {
     const f = found[k];
-    const ln = /\b(last night|night|bedtime|bed)\b/.test(s), ap = f.ap || (ln && f.h <= 12 ? (f.h >= 6 && f.h < 12 ? 'pm' : 'am') : null);
+    const ln = /\b(last night|night|bedtime|bed)\b/.test(s), mo = /\bmorning\b/.test(s), pmw = /\b(afternoon|evening|tonight)\b/.test(s);
+    const ap = f.ap || (f.h > 12 ? null : mo ? 'am' : pmw ? 'pm' : ln ? (f.h >= 6 && f.h < 12 ? 'pm' : 'am') : null);
     const t = f.abs != null ? f.abs : vqClock(f.h, f.mi, ap, k === found.length - 1 ? now : ref, k === found.length - 1 && yest && !/last night/.test(s) ? 1 : 0);
     out.unshift(t); ref = t;
   }
@@ -1292,21 +1294,40 @@ function vqFood(s, kid) {
   if (!best) for (const f of foods()) if (!f.pouch && f.name.length > 2 && s.includes(' ' + f.name.toLowerCase())) { best = { f, hit: 9 }; break; }
   return best && best.f;
 }
-function vqParse(text, kid) {
+// One thing, or a few joined by "and"/"then"/commas ("wet diaper and 4 oz formula").
+function vqParse(text, kid, tDef) {
+  const whole = vqParse1(text, kid, tDef);
+  const bits = String(text).split(/\s*(?:,|;|\band then\b|\bthen\b|\balso\b|\bplus\b|\band\b)\s*/i).filter(x => x && x.trim());
+  if (bits.length < 2) return whole;
+  let ps = bits.map(b => vqParse1(b, kid, tDef));
+  if (ps.some(p => !p || !p.sure)) return whole;
+  const timed = ps.find(p => p.timed);
+  if (timed) ps = bits.map((b, i) => ps[i].timed ? ps[i] : vqParse1(b, kid, timed.t));
+  if (ps.some(p => !p || !p.sure) || new Set(ps.map(p => p.type)).size < ps.length) return whole;
+  return { sure: 1, multi: 1, type: 'multi', timed: !!timed, say: ps.map(p => p.say).join(' + '), t: ps[0].t,
+    apply: () => { const rs = ps.map(p => p.apply()); return { rec: rs[0].rec, multi: 1, undo: () => rs.forEach(r => r.undo()) }; } };
+}
+function vqParse1(text, kid, tDef) {
+  VQ._ty = null; VQ._timed = false;
+  const p = vqParse0(text, kid, tDef);
+  if (p) { p.type = p.type || VQ._ty || p.open; p.timed = VQ._timed; }
+  return p;
+}
+function vqParse0(text, kid, tDef) {
   const raw = vqNorm(text), { times, rest } = vqTimes(raw), now = Date.now(), has = re => re.test(raw);
-  const t = times.length ? times[0] : now, running = sleepsOf(kid).find(e => !e.end);
-  const name = kid.name || 'Baby';
+  const t = times.length ? times[0] : tDef || now, running = sleepsOf(kid).find(e => !e.end);
+  const name = kid.name || 'Baby'; VQ._timed = times.length > 0;
   const numM = rest.match(/(\d+(?:\.\d+)?)\s*(oz|ml)?/), unit = numM && numM[2] ? numM[2] : unitName(kid);
   let amt = numM ? +numM[1] : null; if (amt != null && unit === 'ml') amt = amt / ML;
   if (amt != null && !(amt > 0 && amt <= 20)) amt = null;
-  const newRec = (type, f, start = t) => { const r = newEvent(type, f); r.start = start; return r; };
+  const newRec = (type, f, start = t) => { VQ._ty = type; const r = newEvent(type, f); r.start = start; return r; };
   const saveNew = r => () => { Store.save(r); return { rec: r, undo: () => { const x = Store.recs.get(r.id); if (x) Store.remove(x); } }; };
   // waking up
   if (has(/\b(woke up for the day|up for the day|morning wake)\b/)) return { sure: 1, say: 'Woke up for the day', t, apply: saveNew(newRec('wake', {})) };
   if (has(/\b(woke|awake|wake up|waking|got up|up from (his |her |the )?nap|nap (is )?over|done napping)\b/)) {
-    if (!running) return { open: 'sleep', ask: `No sleep is running. Log the sleep here.`, t };
+    if (!running) return new Date(t).getHours() < 11 && !has(/\bnap/) ? { sure: 1, type: 'wake', say: 'Woke up for the day', t, apply: saveNew(newRec('wake', {})) } : { open: 'sleep', ask: 'No sleep is running. Log the sleep here.', t };
     const end = Math.max(t, running.start + M);
-    return { sure: 1, say: `Woke up · slept ${fmtDur(end - running.start)}`, t: end, apply: () => { running.end = end; Store.save(running); return { rec: running, undo: () => { const x = Store.recs.get(running.id); if (x) { x.end = null; Store.save(x); } } }; } };
+    return { sure: 1, type: 'sleep', say: `Woke up · slept ${fmtDur(end - running.start)}`, t: end, apply: () => { running.end = end; Store.save(running); return { rec: running, undo: () => { const x = Store.recs.get(running.id); if (x) { x.end = null; Store.save(x); } } }; } };
   }
   // sleep
   if (has(/\b(nap|naps|napped|napping|sleep|slept|sleeping|asleep|went down|go down|going down|down for|bed|bedtime)\b/)) {
@@ -1318,14 +1339,28 @@ function vqParse(text, kid) {
     }
     if (running) return { open: 'sleep', ask: `${name} is already asleep (since ${fmtTime(running.start)})`, t: null };
     const night = nightAt(t);
+    if (now - t > 12 * H) return { open: 'sleep', ask: `That start time is ${fmtDur(now - t)} ago. Check the time`, t };
     return { sure: 1, say: `${night ? 'Night sleep' : 'Nap'} started`, t, apply: saveNew(newRec('sleep', { end: null, night })) };
   }
   if (has(/\bpump/)) {
     if (amt == null) return { open: 'pump', ask: 'How much was pumped?', t };
     const side = has(/\bleft\b/) ? 'L' : has(/\bright\b/) ? 'R' : 'B';
-    return { sure: 1, say: `Pumped ${vol(amt, kid)}`, t, apply: saveNew(newRec('pump', { oz: amt, side })) };
+    return { sure: 1, say: `Pumped ${vol(amt, kid)}${side === 'B' ? '' : side === 'L' ? ' · left' : ' · right'}`, t, apply: saveNew(newRec('pump', { oz: amt, side })) };
   }
-  if (has(/\b(diaper|nappy|poop|pee|wet|dirty|messy|blowout|dry)\b/)) {
+  if (has(/\b(nurs\w*|breast ?fe\w*|breastfe\w*)\b/)) {
+    // "left 10 right 8" (side first) or "10 minutes on the left" (number first)
+    const sideFirst = /\b(left|right)(?:\s+side)?\s+(?:for\s+)?\d/.test(rest);
+    const mins = side => { const m = rest.match(new RegExp(sideFirst ? `${side}(?:\\s+side)?\\s+(?:for\\s+)?(\\d+)` : `(\\d+)\\s*(?:min\\w*)?\\s*(?:on\\s+)?(?:the\\s+)?${side}`)); return m ? +m[1] : 0; };
+    let l = mins('left'), r = mins('right');
+    const tot = (rest.match(/(\d+)\s*(?:min\w*)/) || [])[1];
+    if (!l && !r && tot && has(/\bleft\b/)) l = +tot; else if (!l && !r && tot && has(/\bright\b/)) r = +tot;
+    if (!l && !r) return tot ? { open: 'nurseManual', ask: 'Which side? Fill in the minutes', t: null } : { open: 'nurse', ask: 'Tap a side to time the feed', t: null };
+    if (l > 90 || r > 90) return { open: 'nurseManual', ask: 'That seems long. Check the minutes', t: null };
+    const st = times.length ? t : now - (l + r) * M, segs = []; let c = st;
+    if (l) { segs.push({ side: 'L', start: c, end: c + l * M }); c += l * M; } if (r) segs.push({ side: 'R', start: c, end: c + r * M });
+    return { sure: 1, type: 'nurse', say: `Nursed ${[l && l + 'm left', r && r + 'm right'].filter(Boolean).join(', ')}`, t: st, apply: saveNew(newRec('nurse', { segs, end: c + (r ? r * M : 0) }, st)) };
+  }
+  if (has(/\b(diaper|nappy|poop|pee|wet|dirty|messy|blowout|dry)\b|^\s*both\s*$/)) {
     const dirty = has(/\b(poop|dirty|messy|blowout|bm|stinky)\b/), wet = has(/\b(wet|pee)\b/);
     const kind = has(/\bboth\b/) || (dirty && wet) ? 'both' : dirty ? 'dirty' : wet ? 'wet' : has(/\bdry\b/) ? 'dry' : null;
     if (!kind) return { open: 'diaper', ask: 'Wet, dirty or both?', t };
@@ -1334,15 +1369,14 @@ function vqParse(text, kid) {
     return { sure: 1, say: label, t, apply: saveNew(newRec('diaper', blowout ? { kind, blowout: true } : { kind })) };
   }
   if (has(/\bbath/)) return { sure: 1, say: 'Bath', t, apply: saveNew(newRec('bath', {})) };
-  if (has(/\b(nurs\w*|breast ?fe\w*|breastfe\w*)\b/)) return { open: 'nurse', ask: 'Tap a side to time the feed', t: null };
   const food = vqFood(rest, kid);
-  if (food || has(/\b(pouch|pouches|food|ate|solids|puree|cereal|snack)\b/)) {
+  if (food || (has(/\b(pouch|pouches|food|ate|solids|puree|cereal|snack)\b/) && !(numM && numM[2]))) {
     if (!food) return { open: 'food', ask: 'Which food?', t };
     const qty = has(/\bhalf\b/) ? 0.5 : numM && !numM[2] && +numM[1] > 0 && +numM[1] <= 6 ? +numM[1] : 1;
     const items = [{ food: food.id, name: food.name, cal: food.cal, qty }];
-    return { sure: 1, say: `${qty !== 1 ? fmtQty(qty) + ' × ' : ''}${food.name} · ${Math.round(food.cal * qty)} cal`, t, apply: () => { const r = newRec('food', { items }); food.uses = (food.uses || 0) + 1; Store.save(food); return saveNew(r)(); } };
+    return { sure: 1, type: 'food', say: `${qty !== 1 ? fmtQty(qty) + ' × ' : ''}${food.name} · ${Math.round(food.cal * qty)} cal`, t, apply: () => { const r = newRec('food', { items }); food.uses = (food.uses || 0) + 1; Store.save(food); return saveNew(r)(); } };
   }
-  if (has(/\b(formula|bottle|milk|fed|feed|oz|ml)\b/) || amt != null) {
+  if (has(/\b(formula|bottle|milk|fed|feed|drank|had|oz|ml)\b/)) {
     const last = [...evs(kid.id)].reverse().find(e => e.type === 'bottle');
     const milk = has(/\bbreast milk\b|\bbreast\b/) ? 'breast' : has(/\bmix(ed)?\b/) ? 'mixed' : has(/\bformula\b/) ? 'formula' : last ? last.milk || 'formula' : 'formula';
     if (amt == null) return { open: 'bottle', ask: 'How much? Tap an amount', t, milk };
@@ -1420,7 +1454,7 @@ function vqRun(text) {
     <div class="vq-when">${esc(when)}</div>
     <div class="vq-heard">heard: “${esc(text)}”</div>
     <div class="vq-bar"><i></i></div>
-    <div class="actions"><button class="btn ghost" data-act="vq-undo">Undo</button><button class="btn ghost" data-act="vq-edit">Edit</button></div></div>`, { type: 'vq', done: 1 });
+    <div class="actions"><button class="btn ghost" data-act="vq-undo">${res.multi ? 'Undo all' : 'Undo'}</button>${res.multi ? '' : '<button class="btn ghost" data-act="vq-edit">Edit</button>'}</div></div>`, { type: 'vq', done: 1 });
   VQ.timer = setTimeout(() => { if (SH && SH.done) closeSheet(); }, 3200);
 }
 
