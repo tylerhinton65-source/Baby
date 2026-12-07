@@ -905,3 +905,15 @@ button.tday:active{background:rgba(0,0,0,.05)}
 /* v2.34: OpenAI voice level meter */
 .vq-orb.lvl .core b{animation:none;transition:transform .08s linear;transform:scaleY(.25)}
 .vq-orb.lvl.idle .core b{transform:scaleY(.25)!important}
+/* v2.35: voice through iPhone keyboard dictation */
+.vq-dict{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:12px 14px;border-radius:18px;color:#fff;background:linear-gradient(180deg,#6f5fe0,#5546c4)}
+.vq-dict b{display:block;font-size:16px;font-weight:900}
+.vq-dict small{display:block;font-size:12.5px;font-weight:650;color:rgba(255,255,255,.82)}
+.vq-auto{position:relative;margin:10px 0 0;height:22px;font-size:13px;font-weight:800;color:#b9adff;display:flex;align-items:center;gap:8px}
+.vq-auto[hidden]{display:none}
+.vq-auto i{width:60px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;position:relative}
+.vq-auto i::after{content:"";position:absolute;inset:0;background:#b9adff;transform-origin:left;transform:scaleX(0)}
+.vq-auto.go i::after{animation:vqfill 1.8s linear forwards}
+@keyframes vqfill{to{transform:scaleX(1)}}
+:root[data-look="night"] .vq-dict{background:linear-gradient(180deg,#8a5a3c,#6e452c)}
+:root[data-look="night"] .vq-auto{color:#d9b48f}
