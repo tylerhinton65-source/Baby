@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.35.0'; // keep in sync with version.json
+const APP_VERSION = '2.36.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -913,7 +913,7 @@ function settingsView(kid) {
   <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
     <div class="field"><label>Look <span class="lh">Auto = 3am mode from 11 PM to 5 AM</span></label><div class="seg">${[['auto', '🌗 Auto'], ['day', '☀️ Day'], ['night', '🌙 3am']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div>
-    <div class="field"><label>Talk back <span class="lh">when you use Voice commands · softer in 3am mode</span></label><div class="seg">${[['off', 'Off'], ['answers', 'Answers'], ['all', 'Everything']].map(([x, l]) => `<button class="${vqTalk() === x ? 'on' : ''}" data-act="talk" data-v="${x}">${l}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Talk back <span class="lh">when you dictate a chat command · softer in 3am mode</span></label><div class="seg">${[['off', 'Off'], ['answers', 'Answers'], ['all', 'Everything']].map(([x, l]) => `<button class="${vqTalk() === x ? 'on' : ''}" data-act="talk" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
     ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
   <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
@@ -1224,6 +1224,7 @@ const VQ_IC = {
   mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   kb: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z" fill="currentColor"/></svg>',
   del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
 };
 const VQ_EX = ['messy diaper at 8:30', '4.4 oz formula', 'nap 2:10 to 3:05', 'woke up', 'change the last bottle to 5 oz', 'delete the last diaper', 'when did he eat last?', 'how many diapers today?'];
@@ -1257,7 +1258,7 @@ function vqStopAll() {
   clearTimeout(VQ.timer); clearTimeout(VQ.sil); clearTimeout(VQ.dog); VQ.timer = VQ.sil = VQ.dog = null;
   if (VQ.rec) { const r = VQ.rec; VQ.rec = null; r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) { } }
 }
-const vqRow = () => `<div class="vqrow"><button class="vqmic" data-act="vq-voice"><span class="vqm-ic">${VQ_IC.mic}</span><span class="vqm-t"><b>Voice commands</b><small>log, fix or ask anything</small></span></button><button class="vqtype" data-act="vq-type" aria-label="Type a command">${VQ_IC.kb}<span>Type</span></button></div>`;
+const vqRow = () => `<div class="vqrow"><button class="vqmic" data-act="vq-voice"><span class="vqm-ic">${VQ_IC.chat}</span><span class="vqm-t"><b>Chat commands</b><small>type or 🎤 talk · log, fix or ask</small></span></button></div>`;
 
 /* ---- understanding what was said ---- */
 const VQ_NUM = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 };
@@ -1659,38 +1660,38 @@ function vqLive(text) {
   const kid = curKid(); let p = null; try { p = text ? vqParse(text, kid) : null; } catch (e) { }
   ch.innerHTML = vqChips(p);
 }
-// Voice uses iPhone's own keyboard dictation (the Siri engine): reliable, free, nothing to download.
-// "Voice commands" opens this box with the keyboard up; tap the keyboard's mic and talk.
-// In voice mode it sends by itself about 1.8s after the words stop coming in.
-function vqType(msg, prefill, voice) {
-  if (voice) prefill = ''; // dictation adds to whatever's in the box, so start empty
-  openSheet(`<h2>${voice ? 'Voice command' : 'Type a command'}</h2>
+// Chat commands: one box for typing or iPhone keyboard dictation (the Siri engine).
+// Return/Go sends typing. Dictation drops in whole phrases at once, so when that happens
+// it sends by itself ~1.8s after the words stop (a pause while typing never sends).
+function vqType(msg, prefill) {
+  openSheet(`<h2>Chat command</h2>
     ${msg ? `<p class="vq-msg">${esc(msg)}</p>` : ''}
-    ${voice ? `<div class="vq-dict"><span class="vqm-ic">${VQ_IC.mic}</span><div><b>Tap the 🎤 on your keyboard and talk</b><small>It sends on its own when you stop</small></div></div>` : ''}
-    <div class="vq-in"><input id="vqIn" type="text" placeholder="${voice ? 'Your words show up here…' : 'e.g. 4.4 oz formula · last bath?'}" autocomplete="off" autocapitalize="off" enterkeyhint="go" value="${esc(prefill || '')}"><button class="btn" data-act="vq-go">Go</button></div>
+    <div class="vq-in"><input id="vqIn" type="text" placeholder="Type, or tap 🎤 on the keyboard" autocomplete="off" autocapitalize="off" enterkeyhint="send" value="${esc(prefill || '')}"><button class="btn" data-act="vq-go">Send</button></div>
     <div class="vq-auto" id="vqAuto" hidden><i></i>Sending…</div>
     <div class="vq-chips" id="vqChips"></div>
-    ${voice ? '' : '<p class="small muted vq-tip">Tip: the mic on your keyboard lets you talk instead of type.</p>'}
-    <div class="vq-ex">${VQ_EX.map(x => `<button class="chip" data-act="vq-ex" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, { type: 'vq', from: 'more', voice: !!voice });
+    <div class="vq-ex">${VQ_EX.map(x => `<button class="chip" data-act="vq-ex" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, { type: 'vq', from: 'more' });
+  VQ.dict = false; VQ.prev = prefill || '';
   const i = $('#vqIn'); if (i) { i.focus(); if (prefill) vqLive(prefill); }
 }
 function vqVoice() {
   // this tap also lets the app talk back later (iPhone needs a tap before a page can speak)
   try { if (window.speechSynthesis && vqTalk() !== 'off') { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) { }
-  vqType('', '', true);
+  vqType('', '');
 }
-// voice mode: wait for dictation to go quiet, then send
+// spot dictation (several words arriving at once), then send once it goes quiet
 function vqAutoSend(v) {
-  clearTimeout(VQ.sil); const a = $('#vqAuto');
-  if (!SH || !SH.voice || !v.trim()) { if (a) a.hidden = true; return; }
+  clearTimeout(VQ.sil); const a = $('#vqAuto'), prev = VQ.prev || ''; VQ.prev = v;
+  if (v.length - prev.length >= 4 && /\S\s+\S/.test(v.slice(prev.length > 0 && v.startsWith(prev) ? prev.length : 0))) VQ.dict = true;
+  if (!v.trim()) VQ.dict = false;
+  if (!VQ.dict || !v.trim()) { if (a) a.hidden = true; return; }
   if (a) { a.hidden = false; a.classList.remove('go'); void a.offsetWidth; a.classList.add('go'); }
-  VQ.sil = setTimeout(() => { const i = $('#vqIn'); if (i && SH && SH.voice && i.value === v) { i.blur(); vqRun(v, true); } }, 1800);
+  VQ.sil = setTimeout(() => { const i = $('#vqIn'); if (i && SH && SH.type === 'vq' && !SH.done && i.value === v) { i.blur(); vqRun(v, true); } }, 1800);
 }
 function vqRun(text, byVoice) {
   text = String(text || '').trim(); if (!text) return; VQ.byVoice = !!byVoice;
   const kid = curKid(); let p = null; try { p = vqParse(text, kid); } catch (e) { console.error(e); }
-  if (!p) { vqType(`Not sure what “${text}” was. Try “4.4 oz formula” or “wet diaper at 8:30”.`, text, byVoice); return vqSay('Sorry, I didn’t get that.'); }
-  if (p.msg) { vqType(p.msg, text, byVoice); return vqSay(p.msg); }
+  if (!p) { vqType(`Not sure what “${text}” was. Try “4.4 oz formula” or “wet diaper at 8:30”.`, text); return vqSay('Sorry, I didn’t get that.'); }
+  if (p.msg) { vqType(p.msg, text); return vqSay(p.msg); }
   if (p.answer) {
     const a = p.answer;
     return openSheet(`<div class="vq vq-ok vq-ans">
@@ -1698,7 +1699,7 @@ function vqRun(text, byVoice) {
       <div class="vq-big">${esc(a.big)}</div>
       ${a.sub ? `<div class="vq-when">${esc(a.sub)}</div>` : ''}
       <div class="vq-heard">asked: “${esc(text)}”</div>
-      <div class="actions"><button class="btn ghost" data-act="vq-voice">${VQ_IC.mic} Ask another</button><button class="btn" data-act="close-sheet">Done</button></div></div>`, { type: 'vq', done: 1, ans: 1 });
+      <div class="actions"><button class="btn ghost" data-act="vq-voice">${VQ_IC.chat} Ask another</button><button class="btn" data-act="close-sheet">Done</button></div></div>`, { type: 'vq', done: 1, ans: 1 });
     return vqSay(a.speak || `${a.k}: ${a.big}. ${a.sub || ''}`);
   }
   if (p.openEdit) { ACT.edit({ dataset: { id: p.openEdit.id } }); vqSay(p.ask); return toast(p.ask); }
@@ -1776,8 +1777,8 @@ const ACT = {
   'close-sheet'() { closeSheet(); },
   'vq-voice'() { vqVoice(); },
   'vq-type'() { vqType('', ''); },
-  'vq-go'() { const i = $('#vqIn'); if (i) { clearTimeout(VQ.sil); i.blur(); vqRun(i.value, !!(SH && SH.voice)); } },
-  'vq-ex'(el) { const i = $('#vqIn'); if (i) { i.value = el.dataset.v; vqLive(i.value); i.focus(); } },
+  'vq-go'() { const i = $('#vqIn'); if (i) { clearTimeout(VQ.sil); i.blur(); vqRun(i.value, !!VQ.dict); } },
+  'vq-ex'(el) { const i = $('#vqIn'); if (i) { clearTimeout(VQ.sil); VQ.dict = false; i.value = VQ.prev = el.dataset.v; vqLive(i.value); const a = $('#vqAuto'); if (a) a.hidden = true; i.focus(); } },
   'vq-undo'() { const l = VQ.last; VQ.last = null; closeSheet(); if (l && l.undo) { l.undo(); toast('Undone'); } },
   'vq-edit'() { const l = VQ.last; if (!l || !l.rec) return closeSheet(); ACT.edit({ dataset: { id: l.rec.id } }); },
   undo() { const f = UNDO; UNDO = null; $('#toast').hidden = true; if (f) f(); },
