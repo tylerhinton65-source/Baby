@@ -902,3 +902,6 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .vq-stat.wait{color:var(--sub)}.vq-stat.wait i{background:#8f97b5}
 .vq-dbg{margin-top:12px;font-size:11px;color:var(--sub);opacity:.7;font-family:ui-monospace,Menlo,monospace;text-align:center;min-height:14px}
 /* v2.32 */
+/* v2.34: OpenAI voice level meter */
+.vq-orb.lvl .core b{animation:none;transition:transform .08s linear;transform:scaleY(.25)}
+.vq-orb.lvl.idle .core b{transform:scaleY(.25)!important}

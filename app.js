@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.33.0'; // keep in sync with version.json
+const APP_VERSION = '2.34.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -913,6 +913,7 @@ function settingsView(kid) {
   <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
     <div class="field"><label>Look <span class="lh">Auto = 3am mode from 11 PM to 5 AM</span></label><div class="seg">${[['auto', '🌗 Auto'], ['day', '☀️ Day'], ['night', '🌙 3am']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div>
+    <div class="field"><label>Voice key <span class="lh">${vqKey() ? 'using OpenAI voice · reliable' : 'optional · makes Voice commands reliable'}</span></label><input id="setStt" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="OpenAI key (sk-…)" value="${esc(vqKey())}" data-change="stt-key"><p class="small muted" style="margin:6px 2px 0">Stays on this phone only. About $0.003 per minute of talking. Leave empty to use iPhone’s free (less reliable) voice.</p></div>
     <div class="field"><label>Talk back <span class="lh">when you use Voice commands · softer in 3am mode</span></label><div class="seg">${[['off', 'Off'], ['answers', 'Answers'], ['all', 'Everything']].map(([x, l]) => `<button class="${vqTalk() === x ? 'on' : ''}" data-act="talk" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
     ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
@@ -929,7 +930,7 @@ function openSheet(html, state) {
   vqStopAll(); SH = state || {}; const sh = $('.sheet'); sh.scrollTop = 0; sh.style.transform = '';
   $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; sh.classList.toggle('navy', !SH.light); $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
 }
-function closeSheet() { vqStopAll(); const a = document.activeElement; if (a && a.blur && a !== document.body) a.blur(); $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
+function closeSheet() { vqStopAll(); if (VQA.stream) vqMicLater(); const a = document.activeElement; if (a && a.blur && a !== document.body) a.blur(); $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
 let UNDO = null;
 function toast(msg, undo) {
   const t = $('#toast'); UNDO = undo || null;
@@ -1253,6 +1254,7 @@ function vqSay(text, force) {
   } catch (e) { }
 }
 function vqStopAll() {
+  VQ.tok = null; if (VQ.aiStop) { const f = VQ.aiStop; VQ.aiStop = null; f(false); }
   try { if (window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel(); } catch (e) { }
   clearTimeout(VQ.timer); clearTimeout(VQ.sil); clearTimeout(VQ.dog); VQ.timer = VQ.sil = VQ.dog = null;
   if (VQ.rec) { const r = VQ.rec; VQ.rec = null; r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) { } }
@@ -1668,6 +1670,106 @@ function vqType(msg, prefill) {
     <div class="vq-ex">${VQ_EX.map(x => `<button class="chip" data-act="vq-ex" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, { type: 'vq', from: 'more' });
   const i = $('#vqIn'); if (i) { i.focus(); if (prefill) vqLive(prefill); }
 }
+/* ---- reliable voice: record on the phone, transcribe with OpenAI ----
+   Used when an OpenAI key is saved in Settings › This phone (kept only on this phone, never in the code).
+   Safari's own recognizer (below) stays as the free fallback. Timing values from the SDR pitch tool. */
+const VQA = { stream: null, ctx: null, idle: null, MODEL: 'gpt-4o-mini-transcribe', SILENCE: 1700, NOSPEECH: 8000, MAX: 60000, LOUD: 0.015 };
+const vqKey = () => String(LS.get('sttKey', '') || '').trim();
+// Must start inside the tap itself (no await before it): iPhone needs the tap for the mic and audio.
+function vqOpenMic() {
+  if (!VQA.ctx) VQA.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (VQA.ctx.state === 'suspended') VQA.ctx.resume();
+  clearTimeout(VQA.idle);
+  const live = VQA.stream && VQA.stream.getAudioTracks().some(t => t.readyState === 'live');
+  if (live) return Promise.resolve(VQA.stream);
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(s => (VQA.stream = s));
+}
+function vqCloseMic() { if (VQA.stream) VQA.stream.getTracks().forEach(t => t.stop()); VQA.stream = null; }
+// keep the mic open a little between commands (iPhone can re-ask permission if it's reopened every time), then let it go
+const vqMicLater = () => { clearTimeout(VQA.idle); VQA.idle = setTimeout(vqCloseMic, 30000); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) vqCloseMic(); });
+function vqPickMime() { return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/mp4;codecs=mp4a.40.2'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || ''; }
+// Record one phrase; resolves with the audio when you pause, or null if nothing was said.
+function vqRecord(micP, { onLevel, onSpeak, onStop } = {}) {
+  return micP.then(s => new Promise(resolve => {
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { }
+    const mime = vqPickMime(), rec = new MediaRecorder(s, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined), chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const src = VQA.ctx.createMediaStreamSource(s), an = VQA.ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    const buf = new Float32Array(an.fftSize), t0 = performance.now();
+    let heard = false, lastLoud = t0, raf = 0, done = false;
+    const finish = keep => {
+      if (done) return; done = true; cancelAnimationFrame(raf); try { src.disconnect(); } catch (e) { }
+      rec.onstop = () => resolve(keep && heard && chunks.length ? new Blob(chunks, { type: rec.mimeType || mime || 'audio/mp4' }) : null);
+      if (rec.state !== 'inactive') rec.stop(); else rec.onstop();
+    };
+    onStop && onStop(finish);
+    const tick = () => {
+      if (done) return;
+      an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length), now = performance.now();
+      onLevel && onLevel(rms);
+      if (rms > VQA.LOUD) { if (!heard) onSpeak && onSpeak(); heard = true; lastLoud = now; }
+      if (heard && now - lastLoud > VQA.SILENCE) return finish(true);
+      if (!heard && now - t0 > VQA.NOSPEECH) return finish(false);
+      if (now - t0 > VQA.MAX) return finish(true);
+      raf = requestAnimationFrame(tick);
+    };
+    rec.start(250); tick();
+  }));
+}
+async function vqTranscribe(blob, kid) {
+  const mime = blob.type || 'audio/mp4', form = new FormData();
+  form.append('file', new File([blob], 'speech.' + (mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'), { type: mime.split(';')[0] }));
+  form.append('model', VQA.MODEL); form.append('language', 'en'); form.append('response_format', 'json');
+  // words to spell right: his name, baby-log words, pouch names
+  form.append('prompt', `Baby log for ${kid.name || 'the baby'}. Diaper, wet, dirty, messy, blowout, formula, breast milk, bottle, oz, pouch, nap, bedtime, woke up, pump, bath, nursed. ${POUCHES.map(p => p[4]).join(', ')}.`);
+  const r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + vqKey() }, body: form });
+  if (r.status === 401) throw Object.assign(new Error('key'), { kind: 'key' });
+  if (r.status === 429) throw Object.assign(new Error('limit'), { kind: 'limit' });
+  if (!r.ok) throw new Error('Transcription failed (' + r.status + ')');
+  return ((await r.json()).text || '').trim();
+}
+function vqVoiceAI() {
+  VQ.text = ''; VQ.finishing = false; const tok = VQ.tok = {};
+  let micP; try { micP = vqOpenMic(); } catch (e) { micP = Promise.reject(e); } // right inside the tap
+  openSheet(`<div class="vq">
+    <div class="vq-stat wait" id="vqStat"><i></i>Starting mic…</div>
+    <div class="vq-orb idle lvl"><span class="r"></span><span class="r r2"></span><div class="core"><b></b><b></b><b></b><b></b><b></b></div></div>
+    <div class="vq-said" id="vqSaid"><span class="muted">Try “messy diaper at 8:30”<br>or “when did he eat last?”</span></div>
+    <div class="vq-chips" id="vqChips"></div>
+    <div class="actions"><button class="btn ghost" data-act="vq-type">Type instead</button><button class="btn" data-act="vq-stop" id="vqDone">Done</button></div>
+    <div class="vq-dbg" id="vqDbg">OpenAI voice</div></div>`, { type: 'vq', from: 'more' });
+  VQ.tok = tok; // openSheet clears it
+  const ok = () => VQ.tok === tok && SH && SH.type === 'vq' && !SH.done;
+  const stat = (h, wait) => { const s = $('#vqStat'); if (s) { s.classList.toggle('wait', !!wait); s.innerHTML = '<i></i>' + h; } };
+  const bars = $$('.vq-orb .core b'), orb = $('.vq-orb');
+  micP.then(() => { if (ok()) { stat('Listening · go ahead'); orb && orb.classList.remove('idle'); } }).catch(() => { });
+  vqRecord(micP, {
+    onStop: f => { VQ.aiStop = f; },
+    onLevel: v => { const k = Math.min(1, v * 22); bars.forEach((b, i) => { b.style.transform = `scaleY(${(0.25 + k * (0.55 + 0.45 * Math.sin(i * 1.7 + performance.now() / 120) ** 2)).toFixed(2)})`; }); },
+  }).then(async blob => {
+    VQ.aiStop = null;
+    if (!ok()) return;
+    if (!blob) { stat('Didn’t hear anything', true); orb && orb.classList.add('idle'); const d = $('#vqDone'); if (d) { d.textContent = 'Try again'; d.dataset.act = 'vq-voice'; } vqMicLater(); return; }
+    stat('Got it · thinking…', true); orb && orb.classList.add('idle');
+    let text = '';
+    try { text = await vqTranscribe(blob, curKid()); } catch (e) {
+      if (!ok()) return;
+      if (e.kind === 'key') return vqType('OpenAI didn’t accept the voice key. Check it in Settings › This phone, or type for now.');
+      if (e.kind === 'limit') return vqType('OpenAI says the voice key is out of credit or over its limit. Type for now.');
+      return vqType(navigator.onLine === false ? 'No internet, so voice can’t work right now. Type it instead.' : 'Couldn’t reach the voice service. Type it, or try again.');
+    }
+    vqMicLater();
+    if (!ok()) return;
+    if (!text) { stat('Didn’t catch any words', true); const d = $('#vqDone'); if (d) { d.textContent = 'Try again'; d.dataset.act = 'vq-voice'; } return; }
+    VQ.text = text; vqRun(text, true);
+  }).catch(e => {
+    if (!ok()) return; vqCloseMic();
+    vqType(e && e.name === 'NotAllowedError' ? 'The app isn’t allowed to use the mic. Turn it on in iPhone Settings › Safari › Microphone (or Settings › Apps › Safari), then try again.' : 'Couldn’t start the mic. If a call or another app is using it, close that and try again.');
+  });
+}
+
 // iPhone Safari often never says "they stopped talking", so we finish ourselves:
 // ~1.6s after the last words (0.6s after a final result), or when Done is tapped.
 function vqFinish() {
@@ -1681,6 +1783,7 @@ function vqFinish() {
   const d = $('#vqDone'); if (d) { d.textContent = 'Try again'; d.dataset.act = 'vq-voice'; }
 }
 function vqVoice() {
+  if (vqKey() && window.MediaRecorder && navigator.mediaDevices) return vqVoiceAI();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return vqType('Voice isn’t available on this phone, so tap the mic on your keyboard to talk.');
   VQ.text = ''; VQ.finishing = false; VQ.t0 = Date.now(); VQ.tries = 0;
@@ -1821,7 +1924,7 @@ const ACT = {
   'close-sheet'() { closeSheet(); },
   'vq-voice'() { vqVoice(); },
   'vq-type'() { vqType('', SH && SH.type === 'vq' && !SH.done ? VQ.text : ''); },
-  'vq-stop'() { vqFinish(); },
+  'vq-stop'() { if (VQ.aiStop) { const f = VQ.aiStop; VQ.aiStop = null; f(true); } else vqFinish(); },
   'vq-go'() { const i = $('#vqIn'); if (i) { i.blur(); vqRun(i.value); } },
   'vq-ex'(el) { const i = $('#vqIn'); if (i) { i.value = el.dataset.v; vqLive(i.value); i.focus(); } },
   'vq-undo'() { const l = VQ.last; VQ.last = null; closeSheet(); if (l && l.undo) { l.undo(); toast('Undone'); } },
@@ -2018,6 +2121,7 @@ const ACT = {
 const CHANGE = {
   ttime(el) { tpickSync(el.closest('.tpick')); },
   'set-by'(el) { Sync.cfg.by = el.value.trim(); Sync.saveCfg(); },
+  'stt-key'(el) { const v = el.value.trim(); LS.set('sttKey', v); toast(v ? 'Voice key saved on this phone' : 'Voice key removed'); render(); },
   import(el) {
     const f = el.files[0]; if (!f) return;
     f.text().then(txt => {
