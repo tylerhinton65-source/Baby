@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.28.0'; // keep in sync with version.json
+const APP_VERSION = '2.29.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1225,7 +1225,7 @@ const VQ_IC = {
   ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
 };
-const VQ_EX = ['messy diaper at 8:30', '4.4 oz formula', 'nap 2:10 to 3:05', 'woke up', 'change the last bottle to 5 oz', 'delete the last diaper', 'actually it was dirty'];
+const VQ_EX = ['messy diaper at 8:30', '4.4 oz formula', 'nap 2:10 to 3:05', 'woke up', 'change the last bottle to 5 oz', 'delete the last diaper', 'when did he eat last?', 'how many diapers today?'];
 function vqStopAll() {
   clearTimeout(VQ.timer); VQ.timer = null;
   if (VQ.rec) { const r = VQ.rec; VQ.rec = null; r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) { } }
@@ -1297,6 +1297,7 @@ function vqFood(s, kid) {
 }
 // One thing, or a few joined by "and"/"then"/commas ("wet diaper and 4 oz formula").
 function vqParse(text, kid, tDef) {
+  const q = vqAsk(text, kid); if (q) return q;
   const cmd = vqCommand(text, kid); if (cmd) return cmd;
   const whole = vqParse1(text, kid, tDef);
   const bits = String(text).split(/\s*(?:,|;|\band then\b|\bthen\b|\balso\b|\bplus\b|\band\b)\s*/i).filter(x => x && x.trim());
@@ -1520,10 +1521,107 @@ function vqSwap(e, p, kid) {
     apply: () => { const old = JSON.parse(JSON.stringify(e)); Store.remove(e); const r = p.apply(); return { rec: r.rec, multi: r.multi, undo: () => { r.undo(); vqRestore(old)(); } }; } };
 }
 
+/* ---- questions: "when did he eat last?", "last bath?", "how much has he eaten today?",
+   "how many diapers today?", "how long has he been awake?", "when's his next nap?" ---- */
+const VQ_Q = /^(when|whens|what|whats|how|hows|has|have|did|does|is|was|were|any|last|since|time since)\b/;
+function vqAsk(text, kid) {
+  const orig = String(text).trim(), s = vqNorm(text).trim(), has = re => re.test(s);
+  if (!/\?\s*$/.test(orig) && !VQ_Q.test(s)) return null;
+  if (/^(last|any)\b/.test(s) && !/\?\s*$/.test(orig) && !/\b(when|how)\b/.test(s)) return null; // "last diaper 8:30" is a log, not a question
+  const now = Date.now(), list = evs(kid.id), name = kid.name || 'Baby';
+  const yday = has(/\byesterday\b/), d0 = yday ? addDays(sod(now), -1) : sod(now), dayWord = yday ? 'yesterday' : 'today';
+  const whenOf = t => (sod(t) === sod(now) ? '' : sod(t) === addDays(sod(now), -1) ? 'Yesterday ' : fmtDay(sod(t)) + ' ') + fmtTime(t);
+  const A = (k, big, sub) => ({ answer: { k, big, sub } });
+  const running = sleepsOf(kid).find(e => !e.end);
+  // next nap / bedtime
+  if (has(/\bnext (nap|sleep)\b|\bnap next\b|\bwhen should (he|she|\w+) (nap|sleep|go down|go to bed)\b|\b(when|what time)\b.*\bbed ?time\b|\bbed ?time\b.*\b(when|tonight)\b/)) {
+    const p = predict(kid);
+    if (p.state === 'night') return A('Sleep', 'Asleep for the night', `since ${whenOf(p.running.start)}`);
+    if (p.state === 'napping') return A('Napping now', fmtDur(now - p.running.start), `since ${fmtTime(p.running.start)}`);
+    if (p.state === 'done') return A('Bedtime', 'Already in bed', `bedtime was ${fmtTime(p.bed.start)}`);
+    if (p.state === 'nowake' || !p.next) return A('Next sleep', 'Not sure yet', 'Log his wake-up this morning and I can guess');
+    const n = p.next, what = n.kind === 'bed' ? 'Bedtime' : 'Next nap';
+    return A(what, `around ${fmtTime(n.start)}`, n.overdue ? `due now (${fmtDur(now - (n.start || now))} past the window)` : `in ${fmtDur(n.start - now)}`);
+  }
+  // awake / asleep for how long
+  if (has(/\bhow long\b.*\b(awake|up|asleep|sleeping|napping|been down|out)\b|\bawake for\b|^(is|has) (he|she|\w+) (been )?(awake|asleep|napping|sleeping)\b/)) {
+    if (running) return A(isNight(running) ? 'Asleep' : 'Napping', fmtDur(now - running.start), `since ${whenOf(running.start)}`);
+    const done = sleepsOf(kid).filter(e => e.end).sort((a, b) => a.end - b.end), ls = done[done.length - 1];
+    const lw = [...list].reverse().find(e => e.type === 'wake'); let aw = ls ? ls.end : null; if (lw && (!aw || lw.start > aw)) aw = lw.start;
+    return aw ? A('Awake', fmtDur(now - aw), `since ${whenOf(aw)}`) : A('Awake', 'Not sure', 'No sleep or wake-up logged yet');
+  }
+  // last night's sleep
+  if (has(/\b(how (much|long)|total)\b.*\b(sleep|slept)\b.*\blast night\b|\blast night\b.*\b(sleep|slept)\b/)) {
+    const a = addDays(sod(now), -1) + 18 * H, b = sod(now) + 12 * H;
+    const ns = sleepsOf(kid).filter(e => isNight(e) && (e.end || now) > a && e.start < b);
+    if (!ns.length) return A('Last night', 'No night sleep logged', '');
+    const ms = ns.reduce((x, e) => x + Math.min(e.end || now, b) - Math.max(e.start, a), 0);
+    return A('Last night', fmtDur(ms), `${fmtTime(ns[0].start)} to ${ns[ns.length - 1].end ? fmtTime(ns[ns.length - 1].end) : 'now'}${ns.length > 1 ? ` · woke ${ns.length - 1}×` : ''}`);
+  }
+  // totals for the day
+  if (has(/\bhow (much|many)\b|\btotal\b|\bso far\b|\bcount\b/)) {
+    const T = dayTotals(kid, d0);
+    if (has(/\bdiapers?\b|\bpoop|\bpee|\bwet\b|\bdirty\b|\bchanges?\b/)) {
+      if (has(/\bpoop|\bdirty\b|\bmessy\b/) && !has(/\bwet\b|\bpee/)) return A(`Poops ${dayWord}`, String(T.dirty), `${T.diapers} diaper${T.diapers === 1 ? '' : 's'} total`);
+      if (has(/\bpee|\bwet\b/) && !has(/\bpoop|\bdirty\b/)) return A(`Wet ${dayWord}`, String(T.wet), `${T.diapers} diaper${T.diapers === 1 ? '' : 's'} total`);
+      return A(`Diapers ${dayWord}`, String(T.diapers), `${T.wet} wet · ${T.dirty} dirty`);
+    }
+    if (has(/\bnaps?\b/)) return A(`Naps ${dayWord}`, String(T.naps), T.napMs ? `${fmtDur(T.napMs)} of nap sleep` : '');
+    if (has(/\b(sleep|slept)\b/)) return A(`Sleep ${dayWord}`, fmtDur(T.napMs + T.nightMs), `${fmtDur(T.napMs)} naps · ${fmtDur(T.nightMs)} night`);
+    if (has(/\bpump/)) return A(`Pumped ${dayWord}`, vol(T.pumpOz, kid), `${T.pumps} session${T.pumps === 1 ? '' : 's'}`);
+    if (has(/\bbaths?\b/)) return A(`Baths ${dayWord}`, String(T.baths), '');
+    if (has(/\bbottles?\b/) && has(/\bhow many\b/)) return A(`Bottles ${dayWord}`, String(T.bottles), `${vol(T.milkOz, kid)} total`);
+    if (has(/\bcal(orie)?s?\b/)) return A(`Calories ${dayWord}`, `${Math.round(T.totalCal)} cal`, `${Math.round(T.milkCal)} from milk · ${Math.round(T.foodCal)} from food`);
+    if (has(/\b(eat|eaten|ate|drink|drank|drunk|oz|ml|formula|milk|bottles?|food|fed|feeds?|feedings?)\b/)) {
+      const feeds = T.bottles + T.nurseN + list.filter(e => e.type === 'food' && e.start >= d0 && e.start < addDays(d0, 1)).length;
+      if (has(/\bhow many\b/) && has(/\b(feeds?|feedings?|times)\b/)) return A(`Feeds ${dayWord}`, String(feeds), `${vol(T.milkOz, kid)} milk · ${Math.round(T.totalCal)} cal`);
+      return A(`Eaten ${dayWord}`, vol(T.milkOz, kid), `${T.bottles} bottle${T.bottles === 1 ? '' : 's'}${T.foodCal ? ` + ${Math.round(T.foodCal)} cal food (≈${vol(T.eqOz, kid)} total)` : ''} · ${Math.round(T.totalCal)} cal`);
+    }
+  }
+  // when was the last …
+  const pick = [
+    [/\b(poop|poops|pooped|dirty|bm)\b/, e => e.type === 'diaper' && (e.kind === 'dirty' || e.kind === 'both'), 'Last poop'],
+    [/\b(pee|peed|wet)\b/, e => e.type === 'diaper' && (e.kind === 'wet' || e.kind === 'both'), 'Last wet diaper'],
+    [/\b(diapers?|changed?|changes)\b/, e => e.type === 'diaper', 'Last diaper'],
+    [/\b(bottles?|formula|milk|drink|drank)\b/, e => e.type === 'bottle', 'Last bottle'],
+    [/\b(pouch|pouches|food|solids)\b/, e => e.type === 'food', 'Last food'],
+    [/\b(nurse|nursed|nursing|breastfe\w*)\b/, e => e.type === 'nurse', 'Last nursing'],
+    [/\b(eat|ate|eaten|fed|feed|feeding|meal|hungry)\b/, e => ['bottle', 'food', 'nurse'].includes(e.type), 'Last fed'],
+    [/\b(pump|pumped|pumping)\b/, e => e.type === 'pump', 'Last pump'],
+    [/\b(baths?|bathed)\b/, e => e.type === 'bath', 'Last bath'],
+    [/\bnaps?\b|\bnapped\b/, e => e.type === 'sleep' && !isNight(e), 'Last nap'],
+    [/\b(sleep|slept|asleep)\b/, e => e.type === 'sleep', 'Last sleep'],
+    [/\b(woke|wake|awake|get up|got up)\b/, null, 'Woke up'],
+  ];
+  for (const [re, fn, k] of pick) {
+    if (!has(re)) continue;
+    if (!fn) { // last wake-up
+      if (running) return A('Sleeping now', fmtDur(now - running.start), `since ${whenOf(running.start)}`);
+      const done = sleepsOf(kid).filter(e => e.end).sort((a, b) => a.end - b.end), ls = done[done.length - 1];
+      const lw = [...list].reverse().find(e => e.type === 'wake'); let aw = ls ? ls.end : null; if (lw && (!aw || lw.start > aw)) aw = lw.start;
+      return aw ? A(k, ago(aw), whenOf(aw)) : A(k, 'Not logged yet', '');
+    }
+    const e = [...list].reverse().find(x => fn(x) && x.start <= now + 5 * M);
+    if (!e) return A(k, 'None logged yet', '');
+    if (e.type === 'sleep' && !e.end) return A(isNight(e) ? 'Asleep now' : 'Napping now', fmtDur(now - e.start), `since ${whenOf(e.start)}`);
+    if (e.type === 'nurse' && !e.end) return A('Nursing now', fmtDur(now - e.start), `started ${fmtTime(e.start)}`);
+    const at = e.type === 'nurse' && e.end ? e.end : e.start;
+    const detail = e.type === 'bath' || e.type === 'wake' ? '' : ' · ' + describe(e, kid);
+    if (has(/\btoday\b/)) { // "has he pooped today?" → yes/no + how many
+      const nT = list.filter(x => fn(x) && x.start >= sod(now) && x.start <= now + 5 * M).length;
+      if (!nT) return A(k.replace('Last', 'No') + ' today', 'Not yet today', `last one ${whenOf(at)} (${ago(at)})`);
+      return A(k, ago(at), `${whenOf(at)}${detail} · ${nT} today`);
+    }
+    return A(k, ago(at), `${whenOf(at)}${e.type === 'sleep' ? '–' + fmtTime(e.end) : ''}${detail}`);
+  }
+  return { msg: `I can answer things like “when did he eat last?”, “last bath?”, “how many diapers today?” or “when's his next nap?”` };
+}
+
 /* ---- screens ---- */
 function vqChips(p) {
   if (!p) return '';
   if (p.msg) return `<span class="vqc warn">${esc(p.msg)}</span>`;
+  if (p.answer) return `<span class="vqc vb">${esc(p.answer.k)}</span><span class="vqc">${esc(p.answer.big)}</span>`;
   const verb = { deleting: 'Delete', changing: 'Change', replacing: 'Replace', undoing: 'Undo' }[p.verb];
   const lbl = p.sure ? p.say : p.openEdit ? 'Edit ' + vqName(p.openEdit, curKid()) : (p.open === 'bottle' ? 'Bottle' : (TYPES[p.open] || {}).label || '');
   return `${verb ? `<span class="vqc vb${p.del ? ' del' : ''}">${verb}</span>` : ''}<span class="vqc">${esc(lbl)}</span>${p.t ? `<span class="vqc tm">${esc((sod(p.t) === sod(Date.now()) ? '' : fmtDay(sod(p.t)) + ' ') + fmtTime(p.t))}</span>` : ''}`;
@@ -1576,6 +1674,15 @@ function vqRun(text) {
   const kid = curKid(); let p = null; try { p = vqParse(text, kid); } catch (e) { console.error(e); }
   if (!p) return vqType(`Not sure what “${text}” was. Try “4.4 oz formula” or “wet diaper at 8:30”.`, text);
   if (p.msg) return vqType(p.msg, text);
+  if (p.answer) {
+    const a = p.answer;
+    return openSheet(`<div class="vq vq-ok vq-ans">
+      <div class="vq-k">${esc(a.k)}</div>
+      <div class="vq-big">${esc(a.big)}</div>
+      ${a.sub ? `<div class="vq-when">${esc(a.sub)}</div>` : ''}
+      <div class="vq-heard">asked: “${esc(text)}”</div>
+      <div class="actions"><button class="btn ghost" data-act="vq-voice">${VQ_IC.mic} Ask another</button><button class="btn" data-act="close-sheet">Done</button></div></div>`, { type: 'vq', done: 1, ans: 1 });
+  }
   if (p.openEdit) { ACT.edit({ dataset: { id: p.openEdit.id } }); return toast(p.ask); }
   if (!p.sure) {
     SHEETS[p.open](null);

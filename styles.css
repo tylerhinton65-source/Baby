@@ -891,3 +891,11 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .vq-was{margin-top:8px;font-size:14px;color:var(--sub);text-decoration:line-through;opacity:.8}
 .vq-del .vq-bar i{background:#ffb3b3}
 :root[data-look="night"] .vq-del .vq-check{background:radial-gradient(circle at 35% 30%,#c98f7a,#9a5a48 65%,#7a4536);box-shadow:none}
+/* v2.29: answers to questions */
+.vq-ans{padding-top:34px;min-height:340px}
+.vq-ans .vq-k{margin-top:0;color:#b9adff;font-size:16px}
+.vq-big{margin-top:8px;font-size:44px;font-weight:900;line-height:1.1;letter-spacing:-.01em}
+.vq-ans .vq-when{margin-top:10px;max-width:320px}
+.vq-ans .vq-heard{margin-bottom:22px}
+.vq-ans .btn svg{width:18px;height:18px}
+:root[data-look="night"] .vq-ans .vq-k{color:#d9b48f}
