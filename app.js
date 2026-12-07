@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.29.0'; // keep in sync with version.json
+const APP_VERSION = '2.30.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1227,10 +1227,10 @@ const VQ_IC = {
 };
 const VQ_EX = ['messy diaper at 8:30', '4.4 oz formula', 'nap 2:10 to 3:05', 'woke up', 'change the last bottle to 5 oz', 'delete the last diaper', 'when did he eat last?', 'how many diapers today?'];
 function vqStopAll() {
-  clearTimeout(VQ.timer); VQ.timer = null;
+  clearTimeout(VQ.timer); clearTimeout(VQ.sil); clearTimeout(VQ.dog); VQ.timer = VQ.sil = VQ.dog = null;
   if (VQ.rec) { const r = VQ.rec; VQ.rec = null; r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) { } }
 }
-const vqRow = () => `<div class="vqrow"><button class="vqmic" data-act="vq-voice"><span class="vqm-ic">${VQ_IC.mic}</span><span class="vqm-t"><b>Add by voice</b><small>“4.4 oz formula”</small></span></button><button class="vqtype" data-act="vq-type" aria-label="Add by typing">${VQ_IC.kb}<span>Type</span></button></div>`;
+const vqRow = () => `<div class="vqrow"><button class="vqmic" data-act="vq-voice"><span class="vqm-ic">${VQ_IC.mic}</span><span class="vqm-t"><b>Voice commands</b><small>log, fix or ask anything</small></span></button><button class="vqtype" data-act="vq-type" aria-label="Type a command">${VQ_IC.kb}<span>Type</span></button></div>`;
 
 /* ---- understanding what was said ---- */
 const VQ_NUM = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 };
@@ -1633,40 +1633,57 @@ function vqLive(text) {
   ch.innerHTML = vqChips(p);
 }
 function vqType(msg, prefill) {
-  openSheet(`<h2>Quick add</h2>
+  openSheet(`<h2>Type a command</h2>
     ${msg ? `<p class="vq-msg">${esc(msg)}</p>` : ''}
-    <div class="vq-in"><input id="vqIn" type="text" placeholder="e.g. messy diaper at 8:30" autocomplete="off" autocapitalize="off" enterkeyhint="done" value="${esc(prefill || '')}"><button class="btn" data-act="vq-go">Add</button></div>
+    <div class="vq-in"><input id="vqIn" type="text" placeholder="e.g. 4.4 oz formula · last bath?" autocomplete="off" autocapitalize="off" enterkeyhint="done" value="${esc(prefill || '')}"><button class="btn" data-act="vq-go">Go</button></div>
     <div class="vq-chips" id="vqChips"></div>
     <p class="small muted vq-tip">Tip: the mic on your keyboard lets you talk instead of type.</p>
     <div class="vq-ex">${VQ_EX.map(x => `<button class="chip" data-act="vq-ex" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`, { type: 'vq', from: 'more' });
   const i = $('#vqIn'); if (i) { i.focus(); if (prefill) vqLive(prefill); }
 }
+// iPhone Safari often never says "they stopped talking", so we finish ourselves:
+// ~1.6s after the last words (0.6s after a final result), or when Done is tapped.
+function vqFinish() {
+  if (VQ.finishing || !SH || SH.type !== 'vq' || SH.done) return;
+  VQ.finishing = true; const text = VQ.text;
+  vqStopAll();
+  if (text) return vqRun(text);
+  VQ.finishing = false;
+  const s = $('#vqStat'); if (s) { s.classList.add('off'); s.innerHTML = '<i></i>Didn’t hear anything'; }
+  const o = $('.vq-orb'); if (o) o.classList.add('idle');
+  const d = $('#vqDone'); if (d) { d.textContent = 'Try again'; d.dataset.act = 'vq-voice'; }
+}
 function vqVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return vqType('Voice isn’t available on this phone, so tap the mic on your keyboard to talk.');
-  VQ.text = '';
+  VQ.text = ''; VQ.finishing = false;
   openSheet(`<div class="vq">
     <div class="vq-stat" id="vqStat"><i></i>Listening</div>
     <div class="vq-orb"><span class="r"></span><span class="r r2"></span><div class="core"><b></b><b></b><b></b><b></b><b></b></div></div>
-    <div class="vq-said" id="vqSaid"><span class="muted">Try “messy diaper at 8:30”</span></div>
+    <div class="vq-said" id="vqSaid"><span class="muted">Try “messy diaper at 8:30”<br>or “when did he eat last?”</span></div>
     <div class="vq-chips" id="vqChips"></div>
     <div class="actions"><button class="btn ghost" data-act="vq-type">Type instead</button><button class="btn" data-act="vq-stop" id="vqDone">Done</button></div></div>`, { type: 'vq', from: 'more' });
   let r; try { r = new SR(); } catch (e) { return vqType('Voice isn’t available here, so tap the mic on your keyboard to talk.'); }
   r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  r.onresult = e => { let t = ''; for (const res of e.results) t += res[0].transcript; VQ.text = t.trim(); vqLive(VQ.text); };
+  r.onresult = e => {
+    // join the pieces; iPhone sometimes repeats the whole phrase in each piece, so keep the longest version
+    let t = '', fin = false;
+    for (const res of e.results) { const p = (res[0] && res[0].transcript || '').trim(); if (!p) continue; if (!t || p.toLowerCase().startsWith(t.toLowerCase())) t = p; else if (!t.toLowerCase().includes(p.toLowerCase())) t += ' ' + p; fin = res.isFinal; }
+    if (!t) return;
+    VQ.text = t; clearTimeout(VQ.dog);
+    const s = $('#vqStat'); if (s) s.innerHTML = '<i></i>Listening';
+    try { vqLive(t); } catch (er) { }
+    clearTimeout(VQ.sil); VQ.sil = setTimeout(vqFinish, fin ? 600 : 1600);
+  };
   r.onerror = e => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    if (e.error === 'no-speech' || e.error === 'aborted') return vqFinish();
+    if (VQ.text) return vqFinish();
     VQ.rec = null;
-    vqType(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Voice isn’t allowed in the app right now, so tap the mic on your keyboard to talk.' : 'Didn’t catch that. Type it, or use the mic on your keyboard.', VQ.text);
+    vqType(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Voice isn’t allowed in the app right now, so tap the mic on your keyboard to talk.' : 'Didn’t catch that. Type it, or use the mic on your keyboard.');
   };
-  r.onend = () => {
-    VQ.rec = null; if (!SH || SH.type !== 'vq' || SH.done) return;
-    if (VQ.text) return vqRun(VQ.text);
-    const s = $('#vqStat'); if (s) { s.classList.add('off'); s.innerHTML = '<i></i>Didn’t hear anything'; }
-    $('.vq-orb') && $('.vq-orb').classList.add('idle');
-    const d = $('#vqDone'); if (d) { d.textContent = 'Try again'; d.dataset.act = 'vq-voice'; }
-  };
+  r.onend = () => { VQ.rec = null; vqFinish(); };
   VQ.rec = r;
+  VQ.dog = setTimeout(vqFinish, 8000); // nothing heard at all after 8s
   try { r.start(); } catch (e) { VQ.rec = null; vqType('Voice isn’t available here, so tap the mic on your keyboard to talk.'); }
 }
 function vqRun(text) {
@@ -1755,7 +1772,7 @@ const ACT = {
   'close-sheet'() { closeSheet(); },
   'vq-voice'() { vqVoice(); },
   'vq-type'() { vqType('', SH && SH.type === 'vq' && !SH.done ? VQ.text : ''); },
-  'vq-stop'() { if (VQ.rec) { try { VQ.rec.stop(); } catch (e) { vqRun(VQ.text); } } else vqRun(VQ.text); },
+  'vq-stop'() { vqFinish(); },
   'vq-go'() { const i = $('#vqIn'); if (i) { i.blur(); vqRun(i.value); } },
   'vq-ex'(el) { const i = $('#vqIn'); if (i) { i.value = el.dataset.v; vqLive(i.value); i.focus(); } },
   'vq-undo'() { const l = VQ.last; VQ.last = null; closeSheet(); if (l && l.undo) { l.undo(); toast('Undone'); } },
