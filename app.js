@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.32.0'; // keep in sync with version.json
+const APP_VERSION = '2.33.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1252,12 +1252,6 @@ function vqSay(text, force) {
     speechSynthesis.speak(u);
   } catch (e) { }
 }
-// iPhone only lets a page talk after a tap, so wake the voice up silently on the first tap anywhere.
-document.addEventListener('pointerdown', function wake(e) {
-  if (e.target.closest && e.target.closest('[data-act=vq-voice]')) return;
-  document.removeEventListener('pointerdown', wake, true);
-  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechSynthesis.getVoices(); } } catch (e) { }
-}, true);
 function vqStopAll() {
   try { if (window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel(); } catch (e) { }
   clearTimeout(VQ.timer); clearTimeout(VQ.sil); clearTimeout(VQ.dog); VQ.timer = VQ.sil = VQ.dog = null;
@@ -1706,6 +1700,7 @@ const vqLive2 = () => SH && SH.type === 'vq' && !SH.done && !VQ.finishing;
 // One listening session. iPhone often ends a session on its own after a short quiet spell,
 // so if nothing was heard yet we quietly start another one (until the 12s limit).
 function vqListen(SR) {
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { }
   let r; try { r = new SR(); } catch (e) { return vqType('Voice isn’t available here, so tap the mic on your keyboard to talk.'); }
   r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   const ready = () => { if (!vqLive2()) return; const s = $('#vqStat'); if (s && s.classList.contains('wait')) { s.classList.remove('wait'); s.innerHTML = '<i></i>Listening · go ahead'; } const o = $('.vq-orb'); if (o) o.classList.remove('idle'); };
@@ -1723,13 +1718,13 @@ function vqListen(SR) {
   const again = () => {
     if (!vqLive2()) return;
     if (VQ.text) return vqFinish();
-    if (Date.now() - VQ.t0 < 11000 && VQ.tries++ < 6) { VQ.rec = null; setTimeout(() => { if (vqLive2() && !VQ.rec) vqListen(SR); }, 250); }
+    if (Date.now() - VQ.t0 < 11000 && VQ.tries++ < 3) { VQ.rec = null; vqDbg('retry'); setTimeout(() => { if (vqLive2() && !VQ.rec) vqListen(SR); }, 700); }
     else vqFinish();
   };
   r.onerror = e => {
     vqDbg('err:' + e.error);
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { VQ.rec = null; return vqType('The app isn’t allowed to use the mic right now, so tap the mic on your keyboard to talk. (iPhone Settings › Safari › Microphone can turn it on.)'); }
-    if (e.error === 'audio-capture') { VQ.rec = null; return vqType('Couldn’t reach the mic. If another app is using it, close that and try again.'); }
+    if (e.error === 'audio-capture') { if (VQ.tries < 3) return; VQ.rec = null; return vqType('Couldn’t reach the mic. If another app is using it, close that and try again.'); }
     // no-speech / aborted / network: handled when the session ends
   };
   r.onend = () => { vqDbg('end'); if (VQ.rec === r) VQ.rec = null; again(); };
