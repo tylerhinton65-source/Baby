@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.23.0'; // keep in sync with version.json
+const APP_VERSION = '2.24.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -902,7 +902,7 @@ function openSheet(html, state) {
   SH = state || {}; const sh = $('.sheet'); sh.scrollTop = 0; sh.style.transform = '';
   $('#sheetBody').innerHTML = html; $('#sheetBack').hidden = !SH.from; sh.classList.toggle('navy', !SH.light); $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden'; tick();
 }
-function closeSheet() { $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
+function closeSheet() { const a = document.activeElement; if (a && a.blur && a !== document.body) a.blur(); $('#sheetWrap').hidden = true; SH = null; S.addBase = null; document.body.style.overflow = ''; render(); }
 let UNDO = null;
 function toast(msg, undo) {
   const t = $('#toast'); UNDO = undo || null;
@@ -1564,6 +1564,18 @@ async function autoUpdateCheck() {
   if (latest && latest !== APP_VERSION && bar) { bar.innerHTML = `New version ready (v${esc(latest)}) <button class="btn sm" data-act="do-update">Update</button>`; bar.hidden = false; }
 }
 
+// iOS home-screen bug: closing the keyboard can leave the page shifted up, so the
+// fixed bottom bar gets stuck mid-screen. Once no field is focused, snap it back.
+function fixViewport() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  window.scrollTo(window.scrollX, window.scrollY);
+  const t = $('#tabs'); if (!t) return;
+  t.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { t.style.transform = ''; });
+}
+document.addEventListener('focusout', () => { setTimeout(fixViewport, 60); setTimeout(fixViewport, 350); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (visualViewport.height > innerHeight * 0.85) setTimeout(fixViewport, 60); });
+addEventListener('pageshow', fixViewport);
 setInterval(() => { if (themePref() === 'auto') applyTheme(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
 (async function start() {
@@ -1573,7 +1585,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) appl
   setInterval(tick, 1000);
   setInterval(() => { if (!sheetOpen() && document.visibilityState === 'visible') render(); }, 30000);
   setInterval(() => { if (document.visibilityState === 'visible') Sync.run(); }, 20000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Sync.run(); autoUpdateCheck(); if (!sheetOpen()) render(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { fixViewport(); Sync.run(); autoUpdateCheck(); if (!sheetOpen()) render(); } });
   addEventListener('online', () => Sync.run());
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
   Sync.run(); autoUpdateCheck();
