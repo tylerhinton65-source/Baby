@@ -880,3 +880,14 @@ button.tday:active{background:rgba(0,0,0,.05)}
 :root[data-look="night"] .vqc{background:rgba(200,150,110,.18);color:#efd2b6}
 :root[data-look="night"] .vq-check{background:radial-gradient(circle at 35% 30%,#9cc49a,#5f8a5c 65%,#47703f);box-shadow:none}
 @media (prefers-reduced-motion:reduce){.vqm-ic,.vq-orb .r,.vq-orb .core b,.vq-stat i{animation:none}}
+/* v2.28: fixing entries by voice */
+.vqc.vb{background:rgba(255,255,255,.14);color:#fff}
+.vqc.vb.del{background:rgba(255,120,120,.2);color:#ffb3b3}
+.vqc.warn{background:rgba(255,197,138,.14);color:#ffd9b0;font-weight:700}
+.vq-del .vq-check{background:radial-gradient(circle at 35% 30%,#ff9a9a,#d9534f 65%,#a83a36);box-shadow:0 16px 46px rgba(220,80,80,.3)}
+.vq-del .vq-check svg{width:50px;height:50px}
+.vq-del .vq-k{color:#ffb3b3}
+.vq-what.strike{text-decoration:line-through;text-decoration-thickness:2px;opacity:.85}
+.vq-was{margin-top:8px;font-size:14px;color:var(--sub);text-decoration:line-through;opacity:.8}
+.vq-del .vq-bar i{background:#ffb3b3}
+:root[data-look="night"] .vq-del .vq-check{background:radial-gradient(circle at 35% 30%,#c98f7a,#9a5a48 65%,#7a4536);box-shadow:none}
