@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.31.0'; // keep in sync with version.json
+const APP_VERSION = '2.32.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -912,7 +912,8 @@ function settingsView(kid) {
   <div class="card">${hd('sync', 'var(--c-bottle)', 'Sync between phones')}${syncBody}</div>
   <div class="card">${hd('phone', '#5f7394', 'This phone')}
     <div class="field"><label>Your name (shows who logged what)</label><input id="setBy" value="${esc(c.by || '')}" placeholder="Tyler or Lauren" data-change="set-by"></div>
-    <div class="field"><label>Look <span class="lh">Auto = 3am mode from 11 PM to 5 AM</span></label><div class="seg">${[['auto', '🌗 Auto'], ['day', '☀️ Day'], ['night', '🌙 3am']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div></div>
+    <div class="field"><label>Look <span class="lh">Auto = 3am mode from 11 PM to 5 AM</span></label><div class="seg">${[['auto', '🌗 Auto'], ['day', '☀️ Day'], ['night', '🌙 3am']].map(([x, l]) => `<button class="${themePref() === x ? 'on' : ''}" data-act="theme" data-v="${x}">${l}</button>`).join('')}</div></div>
+    <div class="field"><label>Talk back <span class="lh">when you use Voice commands · softer in 3am mode</span></label><div class="seg">${[['off', 'Off'], ['answers', 'Answers'], ['all', 'Everything']].map(([x, l]) => `<button class="${vqTalk() === x ? 'on' : ''}" data-act="talk" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
     ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
   <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
@@ -1226,7 +1227,39 @@ const VQ_IC = {
   del: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
 };
 const VQ_EX = ['messy diaper at 8:30', '4.4 oz formula', 'nap 2:10 to 3:05', 'woke up', 'change the last bottle to 5 oz', 'delete the last diaper', 'when did he eat last?', 'how many diapers today?'];
+/* ---- talking back (the phone's built-in voice) ----
+   Settings › This phone › Talk back: Off / Answers (default) / Everything. Only speaks when you used your voice. */
+const vqTalk = () => LS.get('talk', 'answers');
+function vqSpoken(s) {
+  const pl = (n, w) => `${n} ${w}${+n === 1 ? '' : 's'}`;
+  return String(s).replace(/Wet \+ dirty/g, 'wet and dirty')
+    .replace(/(\d+)h (\d+)m\b/g, (m, h, mm) => pl(h, 'hour') + (+mm ? ' ' + pl(+mm, 'minute') : ''))
+    .replace(/\b(\d+)h\b/g, (m, h) => pl(h, 'hour')).replace(/\b(\d+)m\b/g, (m, x) => pl(x, 'minute')).replace(/\b(\d+)s\b/g, (m, x) => pl(x, 'second'))
+    .replace(/(\d)\s?oz\b/g, '$1 ounces').replace(/(\d)\s?ml\b/g, '$1 milliliters').replace(/(\d)\s?cal\b/g, '$1 calories')
+    .replace(/≈/g, 'about ').replace(/×/g, ' times ').replace(/(\d)\s?–\s?(\d)/g, '$1 to $2').replace(/–/g, ' to ')
+    .replace(/\s·\s/g, ', ').replace(/\s\+\s/g, ' and ').replace(/[()“”"]/g, '').replace(/\s+/g, ' ').trim();
+}
+function vqSay(text, force) {
+  if (!text || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  if (!force && (!VQ.byVoice || vqTalk() === 'off')) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(vqSpoken(text)), lang = navigator.language || 'en-US';
+    const vs = speechSynthesis.getVoices().filter(v => v.lang && v.lang.startsWith(lang.slice(0, 2)));
+    u.voice = vs.find(v => /enhanced|premium/i.test(v.name)) || vs.find(v => /samantha|ava|allison|siri/i.test(v.name)) || vs[0] || null;
+    u.lang = lang; u.rate = 1.02;
+    u.volume = document.documentElement.dataset.look === 'night' ? 0.45 : 1; // softer in 3am mode
+    speechSynthesis.speak(u);
+  } catch (e) { }
+}
+// iPhone only lets a page talk after a tap, so wake the voice up silently on the first tap anywhere.
+document.addEventListener('pointerdown', function wake(e) {
+  if (e.target.closest && e.target.closest('[data-act=vq-voice]')) return;
+  document.removeEventListener('pointerdown', wake, true);
+  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechSynthesis.getVoices(); } } catch (e) { }
+}, true);
 function vqStopAll() {
+  try { if (window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel(); } catch (e) { }
   clearTimeout(VQ.timer); clearTimeout(VQ.sil); clearTimeout(VQ.dog); VQ.timer = VQ.sil = VQ.dog = null;
   if (VQ.rec) { const r = VQ.rec; VQ.rec = null; r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch (e) { } }
 }
@@ -1647,7 +1680,7 @@ function vqFinish() {
   if (VQ.finishing || !SH || SH.type !== 'vq' || SH.done) return;
   VQ.finishing = true; const text = VQ.text;
   vqStopAll();
-  if (text) return vqRun(text);
+  if (text) return vqRun(text, true);
   VQ.finishing = false;
   const s = $('#vqStat'); if (s) { s.classList.add('off'); s.innerHTML = '<i></i>Didn’t hear anything'; }
   const o = $('.vq-orb'); if (o) o.classList.add('idle');
@@ -1662,24 +1695,28 @@ function vqVoice() {
     <div class="vq-orb idle"><span class="r"></span><span class="r r2"></span><div class="core"><b></b><b></b><b></b><b></b><b></b></div></div>
     <div class="vq-said" id="vqSaid"><span class="muted">Try “messy diaper at 8:30”<br>or “when did he eat last?”</span></div>
     <div class="vq-chips" id="vqChips"></div>
-    <div class="actions"><button class="btn ghost" data-act="vq-type">Type instead</button><button class="btn" data-act="vq-stop" id="vqDone">Done</button></div></div>`, { type: 'vq', from: 'more' });
+    <div class="actions"><button class="btn ghost" data-act="vq-type">Type instead</button><button class="btn" data-act="vq-stop" id="vqDone">Done</button></div>
+    <div class="vq-dbg" id="vqDbg"></div></div>`, { type: 'vq', from: 'more' });
+  VQ.log = []; vqDbg('tap');
   VQ.dog = setTimeout(vqFinish, 12000); // nothing heard at all after 12s
   vqListen(SR);
 }
+function vqDbg(x) { VQ.log = (VQ.log || []).concat(x).slice(-12); const d = $('#vqDbg'); if (d) d.textContent = 'mic: ' + VQ.log.join(' › '); }
 const vqLive2 = () => SH && SH.type === 'vq' && !SH.done && !VQ.finishing;
 // One listening session. iPhone often ends a session on its own after a short quiet spell,
 // so if nothing was heard yet we quietly start another one (until the 12s limit).
 function vqListen(SR) {
   let r; try { r = new SR(); } catch (e) { return vqType('Voice isn’t available here, so tap the mic on your keyboard to talk.'); }
-  r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
+  r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   const ready = () => { if (!vqLive2()) return; const s = $('#vqStat'); if (s && s.classList.contains('wait')) { s.classList.remove('wait'); s.innerHTML = '<i></i>Listening · go ahead'; } const o = $('.vq-orb'); if (o) o.classList.remove('idle'); };
-  r.onstart = ready; r.onaudiostart = ready;
+  r.onstart = () => { vqDbg('start'); ready(); }; r.onaudiostart = () => { vqDbg('audio'); ready(); };
+  r.onspeechstart = () => vqDbg('speech'); r.onnomatch = () => vqDbg('nomatch');
   r.onresult = e => {
     // join the pieces; iPhone sometimes repeats the whole phrase in each piece, so keep the longest version
     let t = '', fin = false;
     for (const res of e.results) { const p = (res[0] && res[0].transcript || '').trim(); if (!p) continue; if (!t || p.toLowerCase().startsWith(t.toLowerCase())) t = p; else if (!t.toLowerCase().includes(p.toLowerCase())) t += ' ' + p; fin = res.isFinal; }
     if (!t) return;
-    ready(); VQ.text = t;
+    if (!VQ.text) vqDbg('words'); ready(); VQ.text = t;
     try { vqLive(t); } catch (er) { }
     clearTimeout(VQ.sil); VQ.sil = setTimeout(vqFinish, fin ? 900 : 2000);
   };
@@ -1690,19 +1727,20 @@ function vqListen(SR) {
     else vqFinish();
   };
   r.onerror = e => {
+    vqDbg('err:' + e.error);
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { VQ.rec = null; return vqType('The app isn’t allowed to use the mic right now, so tap the mic on your keyboard to talk. (iPhone Settings › Safari › Microphone can turn it on.)'); }
     if (e.error === 'audio-capture') { VQ.rec = null; return vqType('Couldn’t reach the mic. If another app is using it, close that and try again.'); }
     // no-speech / aborted / network: handled when the session ends
   };
-  r.onend = () => { if (VQ.rec === r) VQ.rec = null; again(); };
+  r.onend = () => { vqDbg('end'); if (VQ.rec === r) VQ.rec = null; again(); };
   VQ.rec = r;
-  try { r.start(); } catch (e) { VQ.rec = null; again(); }
+  try { r.start(); } catch (e) { vqDbg('fail:' + (e.name || e.message)); VQ.rec = null; again(); }
 }
-function vqRun(text) {
-  text = String(text || '').trim(); if (!text) return;
+function vqRun(text, byVoice) {
+  text = String(text || '').trim(); if (!text) return; VQ.byVoice = !!byVoice;
   const kid = curKid(); let p = null; try { p = vqParse(text, kid); } catch (e) { console.error(e); }
-  if (!p) return vqType(`Not sure what “${text}” was. Try “4.4 oz formula” or “wet diaper at 8:30”.`, text);
-  if (p.msg) return vqType(p.msg, text);
+  if (!p) { vqType(`Not sure what “${text}” was. Try “4.4 oz formula” or “wet diaper at 8:30”.`, text); return vqSay('Sorry, I didn’t get that. Try again or type it.'); }
+  if (p.msg) { vqType(p.msg, text); return vqSay(p.msg); }
   if (p.answer) {
     const a = p.answer;
     return openSheet(`<div class="vq vq-ok vq-ans">
@@ -1711,15 +1749,16 @@ function vqRun(text) {
       ${a.sub ? `<div class="vq-when">${esc(a.sub)}</div>` : ''}
       <div class="vq-heard">asked: “${esc(text)}”</div>
       <div class="actions"><button class="btn ghost" data-act="vq-voice">${VQ_IC.mic} Ask another</button><button class="btn" data-act="close-sheet">Done</button></div></div>`, { type: 'vq', done: 1, ans: 1 });
+    return vqSay(a.speak || `${a.k}: ${a.big}. ${a.sub || ''}`);
   }
-  if (p.openEdit) { ACT.edit({ dataset: { id: p.openEdit.id } }); return toast(p.ask); }
+  if (p.openEdit) { ACT.edit({ dataset: { id: p.openEdit.id } }); vqSay(p.ask); return toast(p.ask); }
   if (!p.sure) {
     SHEETS[p.open](null);
     if (SH) { SH.from = 'more'; $('#sheetBack').hidden = false; }
     if (p.open === 'sleep' && p.t && $('#fMode')) ACT['sleep-mode']({ dataset: { v: 'past' } });
     if (p.t && $('#fTime')) setTime('fTime', p.t);
     if (p.milk && $('#fMilk')) { $$('#fMilk button').forEach(b => b.classList.toggle('on', b.dataset.v === p.milk)); updBottle(); }
-    return toast(p.ask);
+    vqSay(p.ask); return toast(p.ask);
   }
   const res = p.apply(); VQ.last = res.undo ? { ...res, say: p.say, at: Date.now() } : null;
   const when = p.when ? p.when : p.t ? (sod(p.t) === sod(Date.now()) ? 'Today' : fmtDay(sod(p.t))) + ' at ' + fmtTime(p.t) : '';
@@ -1734,7 +1773,10 @@ function vqRun(text) {
     <div class="vq-heard">heard: “${esc(text)}”</div>
     <div class="vq-bar"><i style="animation-duration:${ms}ms"></i></div>
     ${btns ? `<div class="actions">${btns}</div>` : ''}</div>`, { type: 'vq', done: 1 });
-  VQ.timer = setTimeout(() => { if (SH && SH.done) closeSheet(); }, ms);
+  if (vqTalk() === 'all') vqSay(`${verb[0].toUpperCase() + verb.slice(1)} ${p.say}${when ? ', ' + when : ''}`);
+  // auto-close, but let the voice finish its sentence first
+  const close = () => { if (!SH || !SH.done) return; if (window.speechSynthesis && speechSynthesis.speaking) VQ.timer = setTimeout(close, 400); else closeSheet(); };
+  VQ.timer = setTimeout(close, ms);
 }
 
 /* ---------------- actions ---------------- */
@@ -1895,6 +1937,7 @@ const ACT = {
   'rcal-go'() { if (!SH.a) return; S.tFrom = SH.a; S.tTo = SH.b || SH.a; S.trend = 'custom'; closeSheet(); window.scrollTo(0, 0); },
   plan(el) { const k = curKid(); k.napPlan = el.dataset.plan === 'auto' ? 'auto' : +el.dataset.plan; Store.save(k); },
   theme(el) { LS.set('look', el.dataset.v); render(); },
+  talk(el) { const v = el.dataset.v; LS.set('talk', v); render(); if (v !== 'off') vqSay(v === 'all' ? 'Okay. I’ll answer questions and confirm what you log.' : 'Okay. I’ll read answers out loud.', true); else try { speechSynthesis.cancel(); } catch (e) { } },
   'kid-menu'() {
     const ks = kids(); if (ks.length < 2) return;
     openSheet(`<h2>Switch child</h2><div class="list">${ks.map(k => `<button class="item" data-act="kid-pick" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)}</span></div>${k.id === S.kid ? '<div class="tm">✓</div>' : ''}</button>`).join('')}</div>`, { light: 1 });
