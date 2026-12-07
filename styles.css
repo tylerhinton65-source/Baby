@@ -814,3 +814,8 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .fqin{width:50px;height:40px;min-height:40px;flex:none;padding:0 2px;border-radius:12px;text-align:center;font-size:18px;font-weight:900;margin:0 4px}
 .fqctl{flex:none;gap:0}
 #fItems .row.between > span:first-child{min-width:0;flex:1}
+/* v2.25 custom trend range */
+.seg button svg{width:15px;height:15px;vertical-align:-2px}
+.trange{display:flex;width:100%;align-items:center;justify-content:space-between;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-weight:800;font-size:14px;color:var(--ink)}
+.trange b{color:var(--c-bottle);font-weight:900}
+.cal .d.inr{background:color-mix(in srgb,var(--accent) 18%,transparent);border-radius:8px}

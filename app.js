@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.24.0'; // keep in sync with version.json
+const APP_VERSION = '2.25.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -830,8 +830,28 @@ function sleepView(kid) {
   <p class="note">Predictions are a guide based on typical ranges and your own logs, not medical advice. Ask your pediatrician about sleep concerns.</p>`;
 }
 
+const fmtShort = ms => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+function rangeCal() {
+  const today = sod(Date.now()), R = SH || {};
+  const m0 = new Date(R.m || today); m0.setDate(1); m0.setHours(0, 0, 0, 0);
+  const next = new Date(m0); next.setMonth(m0.getMonth() + 1);
+  const a = R.a, b = R.b || R.a;
+  let cells = '';
+  for (let i = 0; i < m0.getDay(); i++) cells += '<span></span>';
+  for (let d = new Date(m0); d < next; d.setDate(d.getDate() + 1)) {
+    const k = d.getTime(), end = k === a || k === b, inr = a && k > a && k < b;
+    cells += `<button class="d ${end ? 'sel' : ''} ${inr ? 'inr' : ''} ${k === today ? 'today' : ''} ${k > today ? 'out' : ''}" data-act="rcal-day" data-d="${k}">${d.getDate()}</button>`;
+  }
+  const canNext = next.getTime() <= today;
+  const hint = !a ? 'Tap the first day' : !R.b ? `${fmtShort(a)} → tap the last day` : `${fmtShort(a)} – ${fmtShort(b)} · ${Math.round((b - a) / 864e5) + 1} days`;
+  return `<h2>Custom range</h2><p class="small muted" style="margin:-6px 0 10px">${hint}</p>
+  <div class="card"><div class="cal-head"><button data-act="rcal" data-d="-1">‹</button><b>${m0.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b><button data-act="rcal" data-d="1" ${canNext ? '' : 'disabled style="opacity:.25"'}>›</button></div>
+  <div class="cal">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<span class="dow">${x}</span>`).join('')}${cells}</div></div>
+  <button class="btn block" data-act="rcal-go" ${a ? '' : 'disabled style="opacity:.4"'}>Show ${a ? (R.b ? 'these days' : fmtShort(a)) : 'range'}</button>`;
+}
 function bars(days, series, unit, fmt = v => round1(v)) {
   const W = 340, Hh = 150, pad = 22, n = days.length, bw = (W - 10) / n;
+  const step = n <= 7 ? 1 : Math.ceil(n / 7); // ~7 date labels max, counted back from the last day
   const max = Math.max(1, ...days.map(d => series.reduce((s, se) => s + (d[se.k] || 0), 0)));
   let svg = `<svg class="chart" viewBox="0 0 ${W} ${Hh + pad}">`;
   days.forEach((d, i) => {
@@ -845,27 +865,33 @@ function bars(days, series, unit, fmt = v => round1(v)) {
     });
     const tot = series.reduce((s, se) => s + (d[se.k] || 0), 0);
     if (n <= 14 && tot) svg += `<text x="${x + w / 2}" y="${y - 3}" font-size="9" text-anchor="middle" fill="var(--sub)">${fmt(tot)}</text>`;
-    if (n <= 14 || i % 5 === 0) svg += `<text x="${x + w / 2}" y="${Hh + 14}" font-size="9" text-anchor="middle" fill="var(--sub)">${d.lbl}</text>`;
+    if ((n - 1 - i) % step === 0) svg += `<text x="${x + w / 2}" y="${Hh + 14}" font-size="9" text-anchor="middle" fill="var(--sub)">${d.lbl}</text>`;
   });
   svg += '</svg>';
   return svg + `<div class="legend">${series.map(se => `<span><i style="background:${se.c}"></i>${se.n}</span>`).join('')}${unit ? `<span>${unit}</span>` : ''}</div>`;
 }
 function trendsView(kid) {
-  const n = S.trend, t0 = sod(Date.now()), days = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const d0 = addDays(t0, -i), t = dayTotals(kid, d0), dt = new Date(d0);
-    days.push({ lbl: n <= 7 ? dt.toLocaleDateString([], { weekday: 'narrow' }) : (dt.getMonth() + 1) + '/' + dt.getDate(), milk: toUnit(t.milkOz, kid), food: toUnit(ozEq(t.foodCal, kid), kid), cal: t.totalCal, nap: t.napMs / H, night: t.nightMs / H, wet: t.wet, dirty: t.dirty, nurse: t.nurseN, baths: t.baths });
+  const today = sod(Date.now()), custom = S.trend === 'custom' && S.tFrom && S.tTo;
+  const from = custom ? S.tFrom : addDays(today, -(S.trend - 1)), to = custom ? Math.min(S.tTo, today) : today;
+  const n = Math.round((to - from) / 864e5) + 1, days = [];
+  for (let i = 0; i < n; i++) {
+    const d0 = addDays(from, i), t = dayTotals(kid, d0), dt = new Date(d0);
+    days.push({ d0, lbl: n <= 7 ? dt.toLocaleDateString([], { weekday: 'narrow' }) : (dt.getMonth() + 1) + '/' + dt.getDate(), milk: toUnit(t.milkOz, kid), food: toUnit(ozEq(t.foodCal, kid), kid), cal: t.totalCal, nap: t.napMs / H, night: t.nightMs / H, wet: t.wet, dirty: t.dirty, nurse: t.nurseN, baths: t.baths });
   }
-  const past = days.slice(0, -1); const av = k => past.length ? past.reduce((s, d) => s + d[k], 0) / past.length : 0;
+  // average only finished days since logging began (skip today and empty days before the first entry)
+  const firstE = evs(kid.id)[0], firstDay = firstE ? sod(firstE.start) : today;
+  const past = days.filter(d => d.d0 < today && d.d0 >= firstDay); const av = k => past.length ? past.reduce((s, d) => s + d[k], 0) / past.length : 0;
+  const rangeTxt = `${fmtShort(from)} – ${fmtShort(to)}`;
   const lb = [...evs(kid.id)].reverse().find(e => e.type === 'bath');
-  return `<div class="seg" style="margin-bottom:12px">${[7, 14, 30].map(x => `<button class="${x === n ? 'on' : ''}" data-act="trend" data-n="${x}">${x} days</button>`).join('')}</div>
+  return `<div class="seg" style="margin-bottom:${custom ? 8 : 12}px">${[7, 14, 30].map(x => `<button class="${!custom && x === S.trend ? 'on' : ''}" data-act="trend" data-n="${x}">${x}d</button>`).join('')}<button class="${custom ? 'on' : ''}" data-act="trend-custom">${svgI('history')} Custom</button></div>
+  ${custom ? `<button class="trange" data-act="trend-custom"><span>${rangeTxt} · ${n} day${n > 1 ? 's' : ''}</span><b>Change</b></button>` : ''}
   <div class="card">${hd('bottle', 'var(--c-bottle)', `Intake (${unitName(kid)})`)}${bars(days, [{ k: 'milk', c: 'var(--c-bottle)', n: 'Bottles' }, { k: 'food', c: 'var(--c-food)', n: 'Food (as milk)' }], '', v => useMl(kid) ? Math.round(v) : round1(v))}
     <p class="small muted" style="margin:8px 0 0">Average (full days): ≈ ${useMl(kid) ? Math.round(av('milk') + av('food')) : round1(av('milk') + av('food'))} ${unitName(kid)} · ${Math.round(av('cal'))} cal / day${av('nurse') ? ` · ${round1(av('nurse'))} nursing sessions` : ''}</p></div>
   <div class="card">${hd('sleep', 'var(--c-sleep)', 'Sleep (hours)')}${bars(days, [{ k: 'night', c: 'var(--c-sleep)', n: 'Night' }, { k: 'nap', c: 'color-mix(in srgb,var(--c-sleep) 45%,transparent)', n: 'Naps' }])}
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('night') + av('nap'))} h / day (${round1(av('nap'))} h naps)</p></div>
   <div class="card">${hd('diaper', 'var(--c-diaper)', 'Diapers')}${bars(days, [{ k: 'wet', c: 'var(--c-bottle)', n: 'Wet' }, { k: 'dirty', c: 'var(--c-diaper)', n: 'Dirty' }], '', v => Math.round(v))}
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('wet'))} wet · ${round1(av('dirty'))} dirty / day</p></div>
-  <div class="card">${hd('bath', 'var(--c-bath)', 'Baths')}<p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} in the last ${n} days</p></div>`;
+  <div class="card">${hd('bath', 'var(--c-bath)', 'Baths')}<p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} ${custom ? `from ${rangeTxt}` : `in the last ${n} days`}</p></div>`;
 }
 
 // Sleep plan + trends share one tab.
@@ -1328,6 +1354,15 @@ const ACT = {
   'nurse-manual'() { SHEETS.nurseManual(); },
   day(el) { S.histDay = addDays(S.histDay, +el.dataset.d); if (S.histDay > sod(Date.now())) S.histDay = sod(Date.now()); render(); },
   trend(el) { S.trend = +el.dataset.n; render(); },
+  'trend-custom'() { const t = sod(Date.now()); openSheet('', { light: 1, rcal: 1, a: S.tFrom || null, b: S.tTo || null, m: S.tTo || t }); $('#sheetBody').innerHTML = rangeCal(); },
+  rcal(el) { const d = new Date(SH.m); d.setDate(1); d.setMonth(d.getMonth() + +el.dataset.d); SH.m = d.getTime(); $('#sheetBody').innerHTML = rangeCal(); },
+  'rcal-day'(el) {
+    const k = +el.dataset.d;
+    if (!SH.a || SH.b) { SH.a = k; SH.b = null; }
+    else if (k < SH.a) { SH.b = SH.a; SH.a = k; } else SH.b = k;
+    $('#sheetBody').innerHTML = rangeCal();
+  },
+  'rcal-go'() { if (!SH.a) return; S.tFrom = SH.a; S.tTo = SH.b || SH.a; S.trend = 'custom'; closeSheet(); window.scrollTo(0, 0); },
   plan(el) { const k = curKid(); k.napPlan = el.dataset.plan === 'auto' ? 'auto' : +el.dataset.plan; Store.save(k); },
   theme(el) { LS.set('look', el.dataset.v); render(); },
   'kid-menu'() {
