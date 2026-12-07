@@ -899,3 +899,4 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .vq-ans .vq-heard{margin-bottom:22px}
 .vq-ans .btn svg{width:18px;height:18px}
 :root[data-look="night"] .vq-ans .vq-k{color:#d9b48f}
+.vq-stat.wait{color:var(--sub)}.vq-stat.wait i{background:#8f97b5}

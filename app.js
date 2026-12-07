@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.30.0'; // keep in sync with version.json
+const APP_VERSION = '2.31.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1656,35 +1656,47 @@ function vqFinish() {
 function vqVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return vqType('Voice isn’t available on this phone, so tap the mic on your keyboard to talk.');
-  VQ.text = ''; VQ.finishing = false;
+  VQ.text = ''; VQ.finishing = false; VQ.t0 = Date.now(); VQ.tries = 0;
   openSheet(`<div class="vq">
-    <div class="vq-stat" id="vqStat"><i></i>Listening</div>
-    <div class="vq-orb"><span class="r"></span><span class="r r2"></span><div class="core"><b></b><b></b><b></b><b></b><b></b></div></div>
+    <div class="vq-stat wait" id="vqStat"><i></i>Starting mic…</div>
+    <div class="vq-orb idle"><span class="r"></span><span class="r r2"></span><div class="core"><b></b><b></b><b></b><b></b><b></b></div></div>
     <div class="vq-said" id="vqSaid"><span class="muted">Try “messy diaper at 8:30”<br>or “when did he eat last?”</span></div>
     <div class="vq-chips" id="vqChips"></div>
     <div class="actions"><button class="btn ghost" data-act="vq-type">Type instead</button><button class="btn" data-act="vq-stop" id="vqDone">Done</button></div></div>`, { type: 'vq', from: 'more' });
+  VQ.dog = setTimeout(vqFinish, 12000); // nothing heard at all after 12s
+  vqListen(SR);
+}
+const vqLive2 = () => SH && SH.type === 'vq' && !SH.done && !VQ.finishing;
+// One listening session. iPhone often ends a session on its own after a short quiet spell,
+// so if nothing was heard yet we quietly start another one (until the 12s limit).
+function vqListen(SR) {
   let r; try { r = new SR(); } catch (e) { return vqType('Voice isn’t available here, so tap the mic on your keyboard to talk.'); }
-  r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.lang = navigator.language || 'en-US'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
+  const ready = () => { if (!vqLive2()) return; const s = $('#vqStat'); if (s && s.classList.contains('wait')) { s.classList.remove('wait'); s.innerHTML = '<i></i>Listening · go ahead'; } const o = $('.vq-orb'); if (o) o.classList.remove('idle'); };
+  r.onstart = ready; r.onaudiostart = ready;
   r.onresult = e => {
     // join the pieces; iPhone sometimes repeats the whole phrase in each piece, so keep the longest version
     let t = '', fin = false;
     for (const res of e.results) { const p = (res[0] && res[0].transcript || '').trim(); if (!p) continue; if (!t || p.toLowerCase().startsWith(t.toLowerCase())) t = p; else if (!t.toLowerCase().includes(p.toLowerCase())) t += ' ' + p; fin = res.isFinal; }
     if (!t) return;
-    VQ.text = t; clearTimeout(VQ.dog);
-    const s = $('#vqStat'); if (s) s.innerHTML = '<i></i>Listening';
+    ready(); VQ.text = t;
     try { vqLive(t); } catch (er) { }
-    clearTimeout(VQ.sil); VQ.sil = setTimeout(vqFinish, fin ? 600 : 1600);
+    clearTimeout(VQ.sil); VQ.sil = setTimeout(vqFinish, fin ? 900 : 2000);
+  };
+  const again = () => {
+    if (!vqLive2()) return;
+    if (VQ.text) return vqFinish();
+    if (Date.now() - VQ.t0 < 11000 && VQ.tries++ < 6) { VQ.rec = null; setTimeout(() => { if (vqLive2() && !VQ.rec) vqListen(SR); }, 250); }
+    else vqFinish();
   };
   r.onerror = e => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return vqFinish();
-    if (VQ.text) return vqFinish();
-    VQ.rec = null;
-    vqType(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Voice isn’t allowed in the app right now, so tap the mic on your keyboard to talk.' : 'Didn’t catch that. Type it, or use the mic on your keyboard.');
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { VQ.rec = null; return vqType('The app isn’t allowed to use the mic right now, so tap the mic on your keyboard to talk. (iPhone Settings › Safari › Microphone can turn it on.)'); }
+    if (e.error === 'audio-capture') { VQ.rec = null; return vqType('Couldn’t reach the mic. If another app is using it, close that and try again.'); }
+    // no-speech / aborted / network: handled when the session ends
   };
-  r.onend = () => { VQ.rec = null; vqFinish(); };
+  r.onend = () => { if (VQ.rec === r) VQ.rec = null; again(); };
   VQ.rec = r;
-  VQ.dog = setTimeout(vqFinish, 8000); // nothing heard at all after 8s
-  try { r.start(); } catch (e) { VQ.rec = null; vqType('Voice isn’t available here, so tap the mic on your keyboard to talk.'); }
+  try { r.start(); } catch (e) { VQ.rec = null; again(); }
 }
 function vqRun(text) {
   text = String(text || '').trim(); if (!text) return;
