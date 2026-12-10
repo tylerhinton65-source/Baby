@@ -22,6 +22,13 @@
 
 On the first phone, add Caleb, then connect sync. On the second phone, tap **Set up sync** on the welcome screen instead of adding him again — he'll come over.
 
+## Friends using Sprout (same repo, separate kids)
+Friends can share the `baby-data` repo and token. Each family picks a **family code** (like `smiths`) in Set up sync; their data saves under `families/<code>/` and they only see their own kids. Tyler & Lauren leave the code blank.
+1. Send them the app link, the repo name and the token, plus their family code.
+2. They Add to Home Screen, open it, and tap **Set up sync** (not Start tracking) → fill in all three → **Connect**.
+3. They can add their kid in Settings → Add child after connecting.
+Everyone shares one token: if it ever leaks, make a new one and send it to every family.
+
 ## Notes
 - Works with no signal; changes upload when you're back online (the dot top-right: green = synced, orange = waiting, red = problem).
 - The data lives in the private `baby-data` repo (one file per month). The public app repo has no personal data in it.

@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.41'; // keep in sync with version.json
+const APP_VERSION = '2.42'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -113,6 +113,8 @@ function mergeRemote(list) {
 }
 const GHS = {
   get c() { return Sync.cfg; },
+  // Each family gets its own folder (families/<code>/); a blank code is Tyler & Lauren's files at the top of the repo.
+  pre() { const f = this.c.ghFamily; return f ? `families/${f}/` : ''; },
   async api(path, opts = {}) {
     return fetch('https://api.github.com' + path, { cache: 'no-store', ...opts, headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + this.c.ghToken.trim(), 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) } });
   },
@@ -122,16 +124,17 @@ const GHS = {
     if (r.status === 403 || r.status === 404) return new Error(`GitHub says no access (${r.status}). Check the repo name and that the token has Contents: Read and write on it.`);
     return new Error(`GitHub error ${r.status}${m ? ': ' + m : ''}`);
   },
-  async connect(repo, token) {
+  async connect(repo, token, family = '') {
+    this.c.ghFamily = String(family).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
     this.c.ghRepo = repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, ''); this.c.ghToken = token;
     const r = await this.api(`/repos/${this.c.ghRepo}`); if (!r.ok) throw await this.fail(r);
     const j = await r.json();
-    if (!j.private) throw new Error('That repo is public, so anyone could see Caleb\'s data. Make it private first.');
+    if (!j.private) throw new Error('That repo is public, so anyone could see your baby\'s data. Make it private first.');
     if (j.permissions && !j.permissions.push) throw new Error('The token can read but not save. Give it Contents: Read and write.');
     this.c.mode = 'github'; this.c.ghBranch = j.default_branch || 'main'; this.c.ghShas = {}; this.c.ghEtag = null;
     Sync.saveCfg(); Sync.queue = new Set(Store.recs.keys()); Sync.saveQ();
   },
-  shardOf(r) { if (r.t !== 'event') return 'meta.json'; const d = new Date(r.start || 0); return `events/${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}.json`; },
+  shardOf(r) { const p = this.pre(); if (r.t !== 'event') return p + 'meta.json'; const d = new Date(r.start || 0); return `${p}events/${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}.json`; },
   shardText(recs) { return '{"records":[\n' + recs.sort((a, b) => (a.start || 0) - (b.start || 0) || (a.id < b.id ? -1 : 1)).map(r => JSON.stringify(r)).join(',\n') + '\n]}\n'; },
   parse(text) { try { return JSON.parse(text).records || []; } catch { return []; } },
   async pull() {
@@ -140,9 +143,10 @@ const GHS = {
     if (r.status === 304) return false;
     if (r.status === 409 || r.status === 404) return false; // empty repo: nothing saved yet
     if (!r.ok) throw await this.fail(r);
-    const j = await r.json(); let got = false;
+    const j = await r.json(); let got = false; const p = this.pre();
     for (const f of j.tree || []) {
-      if (f.type !== 'blob' || !(f.path === 'meta.json' || /^events\/\d{4}-\d{2}\.json$/.test(f.path)) || shas[f.path] === f.sha) continue;
+      const rel = f.path.startsWith(p) ? f.path.slice(p.length) : null;
+      if (f.type !== 'blob' || rel == null || !(rel === 'meta.json' || /^events\/\d{4}-\d{2}\.json$/.test(rel)) || shas[f.path] === f.sha) continue;
       const b = await this.api(`/repos/${c.ghRepo}/git/blobs/${f.sha}`); if (!b.ok) throw await this.fail(b);
       if (mergeRemote(this.parse(b64dec((await b.json()).content)))) got = true;
       shas[f.path] = f.sha;
@@ -906,7 +910,7 @@ function settingsView(kid) {
   const c = Sync.cfg, ks = kids(), fs = foods();
   const status = `<p class="small muted" style="margin:0 0 10px">${Sync.err ? `<span style="color:var(--bad)">${esc(Sync.err)}</span>` : c.lastSync ? 'Last synced ' + ago(c.lastSync) : 'Not synced yet'}${Sync.queue.size ? ` · ${Sync.queue.size} waiting to upload` : ''}</p>`;
   const syncBody = Sync.ready
-    ? `<p class="small" style="margin:0 0 4px">${`Saving to GitHub repo <b>${esc(c.ghRepo)}</b>`}</p>${status}
+    ? `<p class="small" style="margin:0 0 4px">${`Saving to GitHub repo <b>${esc(c.ghRepo)}</b>${c.ghFamily ? ` · family <b>${esc(c.ghFamily)}</b>` : ''}`}</p>${status}
        <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Disconnect</button></div>`
     : `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`;
   return `<div class="card">${hd('kids', '#f3b815', 'Kids')}<div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
@@ -1973,15 +1977,16 @@ const ACT = {
     openSheet(`<h2>🔄 Sync between phones</h2>
       <p class="small muted">Use the same private repo and token on every phone. SETUP.md in the app's repo shows how to make them.</p>
       <div class="field"><label>Private data repo</label><input id="sRepo" value="${esc(c.ghRepo || 'tylerhinton65-source/baby-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="field"><label>Family code</label><input id="sFam" value="${esc(c.ghFamily || '')}" placeholder="e.g. smiths" autocapitalize="off" autocorrect="off" spellcheck="false"><p class="small muted" style="margin:6px 0 0">Each family gets its own code so their kids stay separate. Leave blank for Tyler &amp; Lauren.</p></div>
       <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn sm ghost" type="button" style="margin-top:8px" onclick="var t=document.getElementById('sTok').value;if(!t)return;navigator.clipboard.writeText(t).then(function(){toast('Token copied')},function(){toast('Couldn\\'t copy')})">Copy token</button></div>
       <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="sync-connect">Connect</button></div>`, { light: 1 });
   },
   async 'sync-connect'(el) {
     el.textContent = 'Connecting…'; el.disabled = true;
     try {
-      const repo = $('#sRepo').value.trim(), tok = $('#sTok').value.trim();
+      const repo = $('#sRepo').value.trim(), tok = $('#sTok').value.trim(), fam = $('#sFam').value.trim();
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '')) || !tok) throw new Error('Enter the repo as owner/name, plus the token');
-      await GHS.connect(repo, tok);
+      await GHS.connect(repo, tok, fam);
       closeSheet(); toast('Connected! Syncing…'); await Sync.run(); toast(Sync.err || 'Synced ✓'); render();
     } catch (e) { el.textContent = 'Connect'; el.disabled = false; toast(e.message); }
   },
