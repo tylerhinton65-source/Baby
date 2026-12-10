@@ -3,7 +3,7 @@
 :root{
   --font:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --red:#e43b2f; --blue:#1f74dc; --yellow:#f3b815; --green:#2f9e48; --gold:#ffd666; --purple:#6b4ce6;
-  --c-nurse:#ff5d8f; --c-bottle:#1f74dc; --c-food:#f39a15; --c-diaper:#2f9e48; --c-sleep:#7b5cff; --c-bath:#12aebf; --c-wake:#f3b815; --c-pump:#e43b2f;
+  --c-nurse:#ff5d8f; --c-bottle:#1f74dc; --c-food:#f39a15; --c-diaper:#2f9e48; --c-sleep:#7b5cff; --c-bath:#12aebf; --c-wake:#f3b815; --c-pump:#e43b2f; --c-growth:#4f46e5;
   --good:#2f9e48; --warn:#f08a1c; --bad:#e43b2f;
   --radius:20px;
   /* "simple" look (default): calm grays, UNO colors as accents. Light version: */
@@ -932,3 +932,13 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .addother .chev{transition:transform .2s}
 .addother.open .chev{transform:rotate(180deg)}
 :root[data-look="night"] .frow2 .svi{filter:saturate(.55) brightness(.78)}
+
+/* v2.38 growth */
+.gin{gap:10px}
+.gin label{flex:1;display:flex;align-items:center;gap:8px;margin:0}
+.gin label input{flex:1;min-width:0}
+.gin label span{font-weight:800;font-size:14px;white-space:nowrap}
+.gin > span{flex:1}
+.gsec{margin-top:10px}
+.gk{font-size:12px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--sub)}
+.gchart text{font-family:inherit}

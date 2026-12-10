@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.37.0'; // keep in sync with version.json
+const APP_VERSION = '2.38.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -242,6 +242,7 @@ const TYPES = {
   pump: { icon: '💧', label: 'Pump', color: 'var(--c-pump)' },
   bath: { icon: '🛁', label: 'Bath', color: 'var(--c-bath)' },
   wake: { icon: '☀️', label: 'Woke up', color: 'var(--c-wake)' },
+  growth: { icon: '📏', label: 'Growth', color: 'var(--c-growth)' },
 };
 
 /* ---------------- icons (drawn in code, recolorable via CSS color) ----------------
@@ -253,6 +254,7 @@ const IC = {
   diaper: [['f', 'M3 5.5h18v4.2c-2.6.2-4.4 2.1-4.9 4.7l-.6 3.4a1.4 1.4 0 0 1-1.4 1.2H9.9a1.4 1.4 0 0 1-1.4-1.2l-.6-3.4C7.4 11.8 5.6 9.9 3 9.7z']],
   sleep: [['f', 'M19.5 14.8A7.8 7.8 0 1 1 9.2 4.5a6.2 6.2 0 0 0 10.3 10.3z'], ['s', 'M15 3h4l-4 4h4']],
   pump: [['f', 'M12 3c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z']],
+  growth: [['f', 'M3.5 14h4.5v7H3.5z'], ['f', 'M9.75 9h4.5v12h-4.5z'], ['f', 'M16 4h4.5v17H16z']],
   bath: [['f', 'M3 11.5h18v1.5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z'], ['s', 'M7 19l-1 2M17 19l1 2'], ['s', 'M6 11.5V6.5a2 2 0 0 1 4 0'], ['s', 'M14 7.5h.01M17 5.5h.01M16.5 9h.01']],
   wake: [['f', 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z'], ['s', 'M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4']],
   sync: [['s', 'M4.5 12a7.5 7.5 0 0 1 13.2-4.9M19.5 12a7.5 7.5 0 0 1-13.2 4.9'], ['s', 'M18 3.5v4h-4M6 20.5v-4h4']],
@@ -567,6 +569,7 @@ function describe(e, kid) {
     case 'pump': return `${vol(+e.oz || 0, kid)} pumped${e.mins ? ' · ' + e.mins + ' min' : ''}${e.side ? ' · ' + { L: 'left', R: 'right', B: 'both sides' }[e.side] : ''}`;
     case 'bath': return 'Bath';
     case 'wake': return 'Up for the day';
+    case 'growth': return growthTxt(e) || 'Checkup';
   }
   return e.type;
 }
@@ -880,6 +883,43 @@ function bars(days, series, unit, fmt = v => round1(v)) {
   svg += '</svg>';
   return svg + `<div class="legend">${series.map(se => `<span><i style="background:${se.c}"></i>${se.n}</span>`).join('')}${unit ? `<span>${unit}</span>` : ''}</div>`;
 }
+/* ---------------- growth ---------------- */
+const growthOf = kid => evs(kid.id).filter(e => e.type === 'growth');
+function splitLb(lbs) { let lb = Math.floor(lbs), oz = round1((lbs - lb) * 16); if (oz >= 16) { lb++; oz = 0; } return { lb, oz }; }
+const fmtLb = lbs => { const { lb, oz } = splitLb(lbs); return `${lb} lb ${oz} oz`; };
+const fmtIn = v => `${round1(v)} in`;
+function growthTxt(e) {
+  return [e.lbs != null && fmtLb(e.lbs) + (e.wp != null ? ` (${e.wp}%)` : ''), e.inch != null && fmtIn(e.inch) + (e.lp != null ? ` (${e.lp}%)` : ''), e.head != null && 'head ' + fmtIn(e.head)].filter(Boolean).join(' · ');
+}
+// small line chart over real dates
+function lineChart(pts, c, fmt) {
+  const W = 320, Hh = 110, L = 8, R = 8, T = 18, B = 20;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, span = Math.max(t1 - t0, D);
+  const vs = pts.map(p => p.v), lo = Math.min(...vs), hi = Math.max(...vs), pad = Math.max((hi - lo) * 0.25, hi * 0.03, 0.5);
+  const x = t => L + (pts.length === 1 ? (W - L - R) / 2 : (t - t0) / span * (W - L - R)), y = v => T + (1 - (v - (lo - pad)) / ((hi + pad) - (lo - pad))) * (Hh - T - B);
+  let svg = `<svg class="gchart" viewBox="0 0 ${W} ${Hh}" style="width:100%;height:auto;display:block">`;
+  if (pts.length > 1) svg += `<polyline points="${pts.map(p => x(p.t) + ',' + y(p.v)).join(' ')}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  const show = new Set(pts.length <= 5 ? pts.map((_, i) => i) : [0, pts.length - 1]);
+  pts.forEach((p, i) => {
+    svg += `<circle cx="${x(p.t)}" cy="${y(p.v)}" r="4" fill="${c}"/>`;
+    if (show.has(i)) { const a = i === 0 && pts.length > 1 ? 'start' : i === pts.length - 1 && pts.length > 1 ? 'end' : 'middle';
+      svg += `<text x="${x(p.t)}" y="${y(p.v) - 8}" font-size="10" font-weight="800" text-anchor="${a}" fill="var(--txt, currentColor)">${fmt(p.v)}</text><text x="${x(p.t)}" y="${Hh - 5}" font-size="9" text-anchor="${a}" fill="var(--sub)">${fmtShort(p.t)}</text>`; }
+  });
+  return svg + '</svg>';
+}
+function growthCard(kid) {
+  const g = growthOf(kid), add = `<button class="btn ghost block sm" data-act="add" data-type="growth" style="margin-top:10px">+ Log weight & length</button>`;
+  const head = hd('growth', 'var(--c-growth)', 'Growth');
+  if (!g.length) return `<div class="card">${head}<p class="small muted" style="margin:0">Log his weight and length after checkups (or a home weigh-in) to see his growth curve here.</p>${add}</div>`;
+  const W = g.filter(e => e.lbs != null).map(e => ({ t: e.start, v: e.lbs, p: e.wp })), Ln = g.filter(e => e.inch != null).map(e => ({ t: e.start, v: e.inch, p: e.lp }));
+  const change = (a, f, unit, per = 'week') => { if (a.length < 2) return ''; const p = a[a.length - 2], q = a[a.length - 1], d = q.v - p.v, wk = (q.t - p.t) / (7 * D);
+    return `<p class="small muted" style="margin:4px 0 0">${d >= 0 ? '+' : '−'}${f(Math.abs(d))} since ${fmtShort(p.t)}${wk >= 1 ? ` · ${unit(d / wk)} / ${per}` : ''}</p>`; };
+  const latest = g[g.length - 1];
+  return `<div class="card">${head}<p class="small" style="margin:0 0 6px"><b>Latest (${fmtShort(latest.start)}):</b> ${esc(growthTxt(latest))}</p>
+    ${W.length ? `<div class="gsec"><div class="gk">Weight</div>${lineChart(W, 'var(--c-growth)', fmtLb)}${change(W, d => d < 1 ? round1(d * 16) + ' oz' : fmtLb(d), v => round1(v * 16) + ' oz')}</div>` : ''}
+    ${Ln.length ? `<div class="gsec"><div class="gk">Length</div>${lineChart(Ln, 'var(--c-bottle)', v => round1(v) + '″')}${change(Ln, d => round1(d) + ' in', v => (Math.round(v * 4.345 * 10) / 10) + ' in', 'month')}</div>` : ''}
+    ${add}</div>`;
+}
 function trendsView(kid) {
   const today = sod(Date.now()), custom = S.trend === 'custom' && S.tFrom && S.tTo;
   const from = custom ? S.tFrom : addDays(today, -(S.trend - 1)), to = custom ? Math.min(S.tTo, today) : today;
@@ -901,7 +941,8 @@ function trendsView(kid) {
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('night') + av('nap'))} h / day (${round1(av('nap'))} h naps)</p></div>
   <div class="card">${hd('diaper', 'var(--c-diaper)', 'Diapers')}${bars(days, [{ k: 'wet', c: 'var(--c-bottle)', n: 'Wet' }, { k: 'dirty', c: 'var(--c-diaper)', n: 'Dirty' }], '', v => Math.round(v))}
     <p class="small muted" style="margin:8px 0 0">Average: ${round1(av('wet'))} wet · ${round1(av('dirty'))} dirty / day</p></div>
-  <div class="card">${hd('bath', 'var(--c-bath)', 'Baths')}<p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} ${custom ? `from ${rangeTxt}` : `in the last ${n} days`}</p></div>`;
+  <div class="card">${hd('bath', 'var(--c-bath)', 'Baths')}<p class="small" style="margin:0">${lb ? `Last bath ${fmtDay(sod(lb.start))} at ${fmtTime(lb.start)}` : 'No baths logged yet'} · ${days.reduce((s, d) => s + d.baths, 0)} ${custom ? `from ${rangeTxt}` : `in the last ${n} days`}</p></div>
+  ${growthCard(kid)}`;
 }
 
 // Sleep plan + trends share one tab.
@@ -1045,8 +1086,8 @@ function logMenu(past) {
   const last = ts => [...list].reverse().find(e => ts.includes(e.type));
   const lf = last(['nurse', 'bottle', 'food']), ld = last(['diaper']), lp = last(['pump']), lfo = last(['food']), lb = last(['bath']);
   const run = sleepsOf(kid).find(e => !e.end), wk = morningWake(kid, sod(now));
-  const rows = past ? [['bottle', 'Feed'], ['diaper', 'Diaper'], ['nurse', 'Nursing (minutes)'], ['sleep', 'Sleep or wake-up'], ['bath', 'Bath']]
-    : [['feed', 'Feed'], ['diaper', 'Diaper'], ['sleep', run ? 'Sleep · wake him up' : 'Sleep & wake-up'], ['pump', 'Pump'], ['bath', 'Bath']];
+  const rows = past ? [['bottle', 'Feed'], ['diaper', 'Diaper'], ['nurse', 'Nursing (minutes)'], ['sleep', 'Sleep or wake-up'], ['bath', 'Bath'], ['growth', 'Weight & length']]
+    : [['feed', 'Feed'], ['diaper', 'Diaper'], ['sleep', run ? 'Sleep · wake him up' : 'Sleep & wake-up'], ['pump', 'Pump'], ['bath', 'Bath'], ['growth', 'Weight & length']];
   return `<div class="lmenu">${rows.map(([t, l]) => {
     const ty = TYPES[t === 'feed' ? 'bottle' : t], act = t === 'feed' ? 'data-act="dock" data-k="feed"' : `data-act="add" data-type="${t}"${past ? ' data-past="1"' : ''}`;
     return `<button class="lrow" style="--tc:${ty.color}" ${act}>${tileI(t, 'pop', ty.color)}<span class="lt2"><b>${l}</b></span><span class="chev">›</span></button>`;
@@ -1133,6 +1174,20 @@ const SHEETS = {
       ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'pump' });
   },
   more() { openSheet(`<h2>What are you logging?</h2>${vqRow()}${logMenu(false)}`, { menu: 'more', dark: 1 }); },
+  growth(rec) {
+    const prev = growthOf(curKid()).filter(e => !rec || e.id !== rec.id).pop();
+    const r = rec || newEvent('growth', {});
+    const w = r.lbs != null ? splitLb(r.lbs) : null, pw = prev && prev.lbs != null ? splitLb(prev.lbs) : null;
+    const ph = (v, alt) => v != null ? `value="${v}"` : alt != null ? `placeholder="${alt}"` : '';
+    openSheet(`${title('growth', !!rec)}${timeField('fTime', r.start, 'Date')}
+      <div class="wcard"><div class="wc-h">Weight</div><div class="row gin"><label><input id="gLb" type="text" inputmode="numeric" pattern="[0-9]*" ${ph(w && w.lb, pw && pw.lb)}><span>lb</span></label><label><input id="gOz" type="text" inputmode="decimal" ${ph(w && w.oz, pw && pw.oz)}><span>oz</span></label></div>
+      <div class="wc-h" style="margin-top:12px">Length</div><div class="row gin"><label><input id="gIn" type="text" inputmode="decimal" ${ph(r.inch, prev && prev.inch)}><span>in</span></label><span></span></div>
+      ${prev ? `<p class="small muted" style="margin:8px 0 0">Last time (${fmtShort(prev.start)}): ${esc(growthTxt(prev))}</p>` : ''}</div>
+      <button type="button" class="addnote" data-act="show-gmore" ${r.head || r.wp || r.lp ? 'hidden' : ''}>+ Head size & percentiles from the doctor</button>
+      <div class="wcard" id="gMore" ${r.head || r.wp || r.lp ? '' : 'hidden'}><div class="wc-h">Head</div><div class="row gin"><label><input id="gHead" type="text" inputmode="decimal" ${ph(r.head, prev && prev.head)}><span>in</span></label><span></span></div>
+      <div class="wc-h" style="margin-top:12px">Percentiles <span class="lh">from the doctor, optional</span></div><div class="row gin"><label><input id="gWp" type="text" inputmode="numeric" pattern="[0-9]*" ${ph(r.wp)}><span>% wt</span></label><label><input id="gLp" type="text" inputmode="numeric" pattern="[0-9]*" ${ph(r.lp)}><span>% len</span></label></div></div>
+      ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'growth' });
+  },
   bath(rec) {
     const r = rec || newEvent('bath');
     openSheet(`${title('bath', !!rec)}${timeField('fTime', r.start)}${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'bath' });
@@ -1228,6 +1283,15 @@ function saveSheet() {
       else if (st.running) { const e = fromInput($('#fEnd').value); r.end = isNaN(e) ? Date.now() : Math.min(e, Date.now()); }
       else { const e = fromInput($('#fEnd').value); if (isNaN(e) || e <= r.start) return toast('Wake-up time must be after fall-asleep time'); r.end = e; }
       if (r.end && r.end <= r.start) return toast('Wake-up time must be after fall-asleep time');
+      break;
+    }
+    case 'growth': {
+      const num = id => { const v = parseFloat(($(id) || {}).value); return isNaN(v) ? null : v; };
+      const lb = num('#gLb'), oz = num('#gOz'), inch = num('#gIn'), head = num('#gHead'), wp = num('#gWp'), lp = num('#gLp');
+      if (lb == null && oz == null && inch == null && head == null) return toast('Enter a weight or length');
+      const set = (k, v) => v == null ? delete r[k] : r[k] = v;
+      set('lbs', lb == null && oz == null ? null : Math.round(((lb || 0) + (oz || 0) / 16) * 1000) / 1000);
+      set('inch', inch); set('head', head); set('wp', wp); set('lp', lp);
       break;
     }
     case 'nurse': if (st.manual) {
@@ -1642,6 +1706,7 @@ function vqAsk(text, kid) {
     [/\b(eat|ate|eaten|fed|feed|feeding|meal|hungry)\b/, e => ['bottle', 'food', 'nurse'].includes(e.type), 'Last fed'],
     [/\b(pump|pumped|pumping)\b/, e => e.type === 'pump', 'Last pump'],
     [/\b(baths?|bathed)\b/, e => e.type === 'bath', 'Last bath'],
+    [/\b(weigh|weighs|weight|length|growth)\b/, e => e.type === 'growth', 'Last weigh-in'],
     [/\bnaps?\b|\bnapped\b/, e => e.type === 'sleep' && !isNight(e), 'Last nap'],
     [/\b(sleep|slept|asleep)\b/, e => e.type === 'sleep', 'Last sleep'],
     [/\b(woke|wake|awake|get up|got up)\b/, null, 'Woke up'],
@@ -1812,6 +1877,7 @@ const ACT = {
   'end-sleep'(el) { const r = Store.recs.get(el.dataset.id); if (!r) return; r.end = Date.now(); Store.save(r); toast(`Slept ${fmtDur(r.end - r.start)}`); },
   oz(el) { const i = $('#fOz'); i.value = fmtAmt(Math.max(0, round1((parseFloat(i.value) || 0) + parseFloat(el.dataset.d)))); updBottle(); },
   'oz-set'(el) { $('#fOz').value = el.dataset.v; updBottle(); },
+  'show-gmore'(el) { el.hidden = true; $('#gMore').hidden = false; },
   'show-other'(el) { const w = $('#otherWrap'), open = w.hidden; w.hidden = !open; el.classList.toggle('open', open); },
   'show-note'(el) { el.hidden = true; $('#noteWrap').hidden = false; $('#fNote').focus(); },
   unit(el) {
