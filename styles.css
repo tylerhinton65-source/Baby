@@ -917,3 +917,18 @@ button.tday:active{background:rgba(0,0,0,.05)}
 @keyframes vqfill{to{transform:scaleX(1)}}
 :root[data-look="night"] .vq-dict{background:linear-gradient(180deg,#8a5a3c,#6e452c)}
 :root[data-look="night"] .vq-auto{color:#d9b48f}
+
+/* v2.37 All foods list */
+#fSearch{margin:2px 0 10px}
+.flist2{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;margin-bottom:6px;padding:2px 6px 2px 2px}
+.frow2{position:relative;display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border-radius:14px;background:#e9edf4;border:1.5px solid #d5dbe7;color:#141b33}
+.frow2[hidden]{display:none}
+.frow2 .svi{width:26px;height:26px;flex:none;color:var(--pc)}
+.frow2 .fn{flex:1;font-size:14px;font-weight:800;line-height:1.2}
+.frow2 .fc{font-size:12px;font-weight:700;color:#5f6884}
+.frow2 .q{min-width:24px;height:24px;padding:0 6px;border-radius:99px;background:var(--pc);color:#fff;font-size:12.5px;font-weight:900;display:none;place-items:center}
+.frow2.on{background:#fff;border-color:var(--pc);box-shadow:0 0 0 1.5px var(--pc)}
+.frow2.on .q{display:grid}
+.addother .chev{transition:transform .2s}
+.addother.open .chev{transform:rotate(180deg)}
+:root[data-look="night"] .frow2 .svi{filter:saturate(.55) brightness(.78)}

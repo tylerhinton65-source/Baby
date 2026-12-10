@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.36.0'; // keep in sync with version.json
+const APP_VERSION = '2.37.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -332,6 +332,16 @@ function pouchOrder(kid) {
   }
   const ps = POUCHES.map(([id, , , , short], ix) => ({ f: Store.recs.get(id), short, ix, ...(st.get(id) || { n: 0, last: 0 }) })).filter(x => x.f && !x.f.deleted);
   return ps.sort((a, b) => b.n - a.n || b.last - a.last || a.ix - b.ix);
+}
+// every food (pouches + saved foods), most-eaten in the last 14 days first, then most recent, then pouch catalog, then name
+function foodOrder(kid) {
+  const since = Date.now() - 14 * D, st = new Map(), pix = new Map(POUCHES.map(([id], ix) => [id, ix]));
+  for (const e of evs(kid.id)) if (e.type === 'food' && e.items) for (const i of e.items) if (i.food) {
+    const v = st.get(i.food) || { n: 0, last: 0 }; if (e.start >= since) v.n += i.qty || 1; v.last = Math.max(v.last, e.start); st.set(i.food, v);
+  }
+  const short = new Map(POUCHES.map(p => [p[0], p[4]]));
+  return foods().map(f => ({ f, short: short.get(f.id), ix: pix.has(f.id) ? pix.get(f.id) : 999, ...(st.get(f.id) || { n: 0, last: 0 }) }))
+    .sort((a, b) => b.n - a.n || b.last - a.last || a.ix - b.ix || a.f.name.localeCompare(b.f.name));
 }
 const foods = () => [...Store.recs.values()].filter(r => r.t === 'food' && !r.deleted).sort((a, b) => (b.uses || 0) - (a.uses || 0) || a.name.localeCompare(b.name));
 function curKid() { const ks = kids(); let k = ks.find(k => k.id === S.kid); if (!k && ks.length) { k = ks[ks.length - 1]; S.kid = k.id; LS.set('kid', k.id); } return k; }
@@ -1011,10 +1021,22 @@ function topMeals(kid) {
 // Amount: ± buttons in tenths of an oz (5 ml steps for ml), plus whole-number jumps.
 function amountField(oz) {
   const kid = curKid(), st = useMl(kid) ? 5 : 0.1;
-  return `<div class="field"><label>Amount (${unitName(kid)})</label><div class="stepper"><button data-act="oz" data-d="-${st}" aria-label="Less">−</button><input id="fOz" type="text" inputmode="decimal" value="${fmtAmt(toUnit(oz, kid))}"><button data-act="oz" data-d="${st}" aria-label="More">+</button></div></div>`;
+  return `<div class="field"><label>Amount (${unitName(kid)})</label><div class="stepper"><button data-act="oz" data-d="-${st}" aria-label="Less">−</button><input id="fOz" type="text" inputmode="numeric" pattern="[0-9]*" value="${fmtAmt(toUnit(oz, kid))}"><button data-act="oz" data-d="${st}" aria-label="More">+</button></div></div>`;
 }
 // oz always shows one decimal (4.0); ml stays whole
 const fmtAmt = v => useMl(curKid()) ? String(Math.round(v)) : (Math.round(v * 10) / 10).toFixed(1);
+// Typing oz works like a register: the last digit is always tenths. 5 -> 0.5, 55 -> 5.5, 125 -> 12.5.
+function ozAutoDecimal(i) {
+  if (useMl(curKid())) { i.value = i.value.replace(/\D/g, ''); return; }
+  const d = i.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 3);
+  i.value = d ? (parseInt(d, 10) / 10).toFixed(1) : '';
+  try { i.setSelectionRange(i.value.length, i.value.length); } catch (_) {}
+}
+function foodSearch(q) {
+  q = q.trim().toLowerCase(); let n = 0;
+  $$('#fAll .frow2').forEach(b => { const hit = !q || q.split(/\s+/).every(w => b.dataset.name.includes(w)); b.hidden = !hit; if (hit) n++; });
+  $('#fNone').hidden = n > 0; if (!n && q) $('#fNewName').value = q.replace(/^./, c => c.toUpperCase());
+}
 const milkName = m => m === 'breast' ? 'Breast milk' : m === 'mixed' ? 'Mixed' : 'Formula';
 
 // Vertical list of everything you can log, each row with a hint about the last one.
@@ -1044,14 +1066,20 @@ const SHEETS = {
   },
   food(rec) {
     const r = rec || newEvent('food', { items: [] });
-    const meals = [], hasOther = (r.items || []).some(i => !(Store.recs.get(i.food) || {}).pouch);
-    const pg = pouchOrder(curKid());
-    const grid = `<div class="field"><label>Pouches <span class="lh">tap again for 2</span></label><div class="pgrid" id="fPouch">${pg.map((x, k) => `<button class="pch" style="--pc:${x.f.color}" data-act="food-tap" data-id="${x.f.id}">${svgI('pouch')}<span class="pn">${esc(x.short || x.f.name)}</span><span class="pc">${x.f.cal} cal${k < 3 && x.n ? ' · <i>recent</i>' : ''}</span><b class="q"></b></button>`).join('')}</div></div>`;
+    const meals = [], fo = foodOrder(curKid());
+    const OTHER_C = '#5b6b8f';
+    const usual = fo.filter(x => x.n || x.last).slice(0, 6);
+    const quick = usual.length >= 4 ? usual : [...usual, ...fo.filter(x => !usual.includes(x) && x.f.pouch)].slice(0, 6);
+    const tile = x => `<button class="pch" style="--pc:${x.f.color || OTHER_C}" data-act="food-tap" data-id="${x.f.id}">${svgI(x.f.pouch ? 'pouch' : 'food')}<span class="pn">${esc(x.short || x.f.name)}</span><span class="pc">${x.f.cal} cal${x.last && Date.now() - x.last < 2 * D ? ' · <i>last</i>' : ''}</span><b class="q"></b></button>`;
+    const row = x => `<button class="frow2" style="--pc:${x.f.color || OTHER_C}" data-act="food-tap" data-id="${x.f.id}" data-name="${esc((x.f.name + ' ' + (x.short || '')).toLowerCase())}">${svgI(x.f.pouch ? 'pouch' : 'food')}<span class="fn">${esc(x.short || x.f.name)}</span><span class="fc">${x.f.cal} cal</span><b class="q"></b></button>`;
+    const grid = `<div class="field"><label>${usual.length ? 'His usuals' : 'Pouches'} <span class="lh">tap again for 2</span></label><div class="pgrid" id="fPouch">${quick.map(tile).join('')}</div></div>`;
     openSheet(`${rec ? title('food', true) : feedSwitch('food')}${timeField('fTime', r.start)}${grid}
-      <button type="button" class="addother" data-act="show-other" ${hasOther ? 'hidden' : ''}>${tileI('food', 'pop')}<span><b>Other food</b><small>Not a pouch? Pick a saved food or add a new one</small></span><span class="chev">›</span></button>
-      <div id="otherWrap" ${hasOther ? '' : 'hidden'}>
-      <div class="field"><label>Other foods (tap again for 2, 3…)</label><div class="chips" id="fFoods"></div></div>
-      <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Apple mango pouch" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
+      <button type="button" class="addother" data-act="show-other">${tileI('food', 'pop')}<span><b>All foods</b><small>${fo.length} saved · search or add something new</small></span><span class="chev">▾</span></button>
+      <div id="otherWrap" hidden>
+      <input id="fSearch" type="search" placeholder="Search foods…" autocomplete="off">
+      <div class="flist2" id="fAll">${fo.map(row).join('')}</div>
+      <p class="small muted" id="fNone" hidden>No match. Add it below.</p>
+      <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Scrambled egg" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
         <label class="toggle small"><span>Save to my foods</span><input type="checkbox" id="fNewSave" checked></label>
         <button class="btn ghost block sm" data-act="food-new">Add</button></div></div>
       <div id="fItems"></div>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'food', items: JSON.parse(JSON.stringify(r.items || [])), meals });
@@ -1155,17 +1183,14 @@ const foodTot = (cal, kid) => `${Math.round(cal)} cal ≈ ${vol(ozEq(cal, kid), 
 // Typing in an amount box: update totals/badges only, so the box keeps focus.
 function updFoodLive() {
   const kid = curKid(), items = SH.items, cal = items.reduce((s, i) => s + i.cal * i.qty, 0);
-  $$('#fPouch .pch').forEach(b => { const it = items.find(i => i.food === b.dataset.id); if (it) $('.q', b).textContent = it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty; });
+  $$('#sheetBody [data-act=food-tap]').forEach(b => { const it = items.find(i => i.food === b.dataset.id); if (it) $('.q', b).textContent = it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty; });
   const sv = $('[data-act=save-sheet]'); if (sv && !SH.rec.updated) sv.textContent = `Log · ${Math.round(cal)} cal`;
   const t = $('#fTot'); if (t) t.textContent = foodTot(cal, kid);
 }
 function updFood() {
   const kid = curKid(), items = SH.items;
-  const fs = foods().filter(f => !f.pouch);
-  $$('#fPouch .pch').forEach(b => { const it = items.find(i => i.food === b.dataset.id); b.classList.toggle('on', !!it); $('.q', b).textContent = it ? (it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty) : ''; });
+  $$('#sheetBody [data-act=food-tap]').forEach(b => { const it = items.find(i => i.food === b.dataset.id); b.classList.toggle('on', !!it); $('.q', b).textContent = it ? (it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty) : ''; });
   const sv = $('[data-act=save-sheet]'); if (sv && !SH.rec.updated) { const c = items.reduce((s, i) => s + i.cal * i.qty, 0); sv.textContent = items.length ? `Log · ${Math.round(c)} cal` : 'Save'; }
-  if (!fs.length) $('#fFoods').innerHTML = '<span class="small muted">No other saved foods yet. Add one below.</span>';
-  else $('#fFoods').innerHTML = fs.map(f => { const it = items.find(i => i.food === f.id); return `<button class="chip ${it ? 'on' : ''}" data-act="food-tap" data-id="${f.id}">${esc(f.name)}${it ? `<span class="q">${it.qty % 1 ? fmtQty(it.qty) : '×' + it.qty}</span>` : ''}</button>`; }).join('');
   const cal = items.reduce((s, i) => s + i.cal * i.qty, 0);
   $('#fItems').innerHTML = items.length ? `<div class="card" style="background:var(--soft)">${items.map((it, ix) => `<div class="row between" style="padding:4px 0"><span><b>${esc(it.name)}</b> <span class="small muted">${it.cal} cal</span></span><span class="row fqctl"><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="-1" aria-label="Less">−</button><input class="fqin" data-ix="${ix}" type="text" inputmode="decimal" value="${rq(it.qty)}" aria-label="How many"><button class="btn ghost sm" data-act="food-q" data-ix="${ix}" data-d="1" aria-label="More">+</button></span></div>`).join('')}
     <hr style="margin:8px 0"><div class="row between"><b>Total</b><b id="fTot">${foodTot(cal, kid)}</b></div></div>` : '';
@@ -1787,7 +1812,7 @@ const ACT = {
   'end-sleep'(el) { const r = Store.recs.get(el.dataset.id); if (!r) return; r.end = Date.now(); Store.save(r); toast(`Slept ${fmtDur(r.end - r.start)}`); },
   oz(el) { const i = $('#fOz'); i.value = fmtAmt(Math.max(0, round1((parseFloat(i.value) || 0) + parseFloat(el.dataset.d)))); updBottle(); },
   'oz-set'(el) { $('#fOz').value = el.dataset.v; updBottle(); },
-  'show-other'(el) { el.hidden = true; $('#otherWrap').hidden = false; },
+  'show-other'(el) { const w = $('#otherWrap'), open = w.hidden; w.hidden = !open; el.classList.toggle('open', open); },
   'show-note'(el) { el.hidden = true; $('#noteWrap').hidden = false; $('#fNote').focus(); },
   unit(el) {
     const kid = curKid(), u = el.dataset.v; if (unitName(kid) === u || !SH || SH.type !== 'bottle') return;
@@ -1989,9 +2014,12 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.classList.contains('fqin') && SH) { const ix = +e.target.dataset.ix, v = parseFloat(e.target.value); if (v > 0) e.target.value = rq(v); else { SH.items.splice(ix, 1); updFood(); } return; }
  const el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el); });
+// Tapping the amount box selects it, so typing starts a fresh number instead of adding to 4.0
+document.addEventListener('focusin', e => { if (e.target.id === 'fOz') { const i = e.target; setTimeout(() => { try { i.setSelectionRange(0, i.value.length); } catch (_) {} }, 0); } });
 document.addEventListener('input', e => { if (e.target.classList.contains('fqin')) { const it = SH && SH.items[+e.target.dataset.ix], v = parseFloat(e.target.value); if (it && v > 0) { it.qty = rq(v); updFoodLive(); } return; }
   if (e.target.id === 'vqIn') { vqLive(e.target.value); vqAutoSend(e.target.value); }
-  if (e.target.id === 'fOz') updBottle(); if (e.target.classList.contains('ttime')) tpickSync(e.target.closest('.tpick')); });
+  if (e.target.id === 'fOz') { ozAutoDecimal(e.target); updBottle(); }
+  if (e.target.id === 'fSearch') foodSearch(e.target.value); if (e.target.classList.contains('ttime')) tpickSync(e.target.closest('.tpick')); });
 
 document.addEventListener('keydown', e => { if (e.target.id === 'vqIn' && e.key === 'Enter') { e.preventDefault(); ACT['vq-go'](); } });
 
