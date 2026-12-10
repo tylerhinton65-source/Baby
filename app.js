@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.38.0'; // keep in sync with version.json
+const APP_VERSION = '2.39.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1073,10 +1073,15 @@ function ozAutoDecimal(i) {
   i.value = d ? (parseInt(d, 10) / 10).toFixed(1) : '';
   try { i.setSelectionRange(i.value.length, i.value.length); } catch (_) {}
 }
+// Search looks through every food; with no search, show just the picked group (Pouches / Soft foods).
 function foodSearch(q) {
-  q = q.trim().toLowerCase(); let n = 0;
-  $$('#fAll .frow2').forEach(b => { const hit = !q || q.split(/\s+/).every(w => b.dataset.name.includes(w)); b.hidden = !hit; if (hit) n++; });
-  $('#fNone').hidden = n > 0; if (!n && q) $('#fNewName').value = q.replace(/^./, c => c.toUpperCase());
+  q = (q || '').trim().toLowerCase(); let n = 0;
+  const cat = ($('#fCat .on') || {}).dataset?.v || 'pouch';
+  $$('#fAll .frow2').forEach(b => { const hit = q ? q.split(/\s+/).every(w => b.dataset.name.includes(w)) : b.dataset.cat === cat; b.hidden = !hit; if (hit) n++; });
+  $('#fCat').classList.toggle('dim', !!q);
+  const none = $('#fNone'); none.hidden = n > 0; none.textContent = q ? 'No match. Add it below.' : 'No soft foods saved yet. Add one below.';
+  $('#fNewWrap').hidden = !(cat === 'other' || (q && !n));
+  if (!n && q) $('#fNewName').value = q.replace(/^./, c => c.toUpperCase());
 }
 const milkName = m => m === 'breast' ? 'Breast milk' : m === 'mixed' ? 'Mixed' : 'Formula';
 
@@ -1112,15 +1117,16 @@ const SHEETS = {
     const usual = fo.filter(x => x.n || x.last).slice(0, 6);
     const quick = usual.length >= 4 ? usual : [...usual, ...fo.filter(x => !usual.includes(x) && x.f.pouch)].slice(0, 6);
     const tile = x => `<button class="pch" style="--pc:${x.f.color || OTHER_C}" data-act="food-tap" data-id="${x.f.id}">${svgI(x.f.pouch ? 'pouch' : 'food')}<span class="pn">${esc(x.short || x.f.name)}</span><span class="pc">${x.f.cal} cal${x.last && Date.now() - x.last < 2 * D ? ' · <i>last</i>' : ''}</span><b class="q"></b></button>`;
-    const row = x => `<button class="frow2" style="--pc:${x.f.color || OTHER_C}" data-act="food-tap" data-id="${x.f.id}" data-name="${esc((x.f.name + ' ' + (x.short || '')).toLowerCase())}">${svgI(x.f.pouch ? 'pouch' : 'food')}<span class="fn">${esc(x.short || x.f.name)}</span><span class="fc">${x.f.cal} cal</span><b class="q"></b></button>`;
+    const row = x => `<button class="frow2" style="--pc:${x.f.color || OTHER_C}" data-act="food-tap" data-id="${x.f.id}" data-cat="${x.f.pouch ? 'pouch' : 'other'}" data-name="${esc((x.f.name + ' ' + (x.short || '')).toLowerCase())}">${svgI(x.f.pouch ? 'pouch' : 'food')}<span class="fn">${esc(x.short || x.f.name)}</span><span class="fc">${x.f.cal} cal</span><b class="q"></b></button>`;
     const grid = `<div class="field"><label>${usual.length ? 'His usuals' : 'Pouches'} <span class="lh">tap again for 2</span></label><div class="pgrid" id="fPouch">${quick.map(tile).join('')}</div></div>`;
     openSheet(`${rec ? title('food', true) : feedSwitch('food')}${timeField('fTime', r.start)}${grid}
-      <button type="button" class="addother" data-act="show-other">${tileI('food', 'pop')}<span><b>All foods</b><small>${fo.length} saved · search or add something new</small></span><span class="chev">▾</span></button>
+      <button type="button" class="addother" data-act="show-other">${tileI('food', 'pop')}<span><b>All foods</b><small>Pouches, soft foods · search or add new</small></span><span class="chev">▾</span></button>
       <div id="otherWrap" hidden>
-      <input id="fSearch" type="search" placeholder="Search foods…" autocomplete="off">
+      <div class="seg fcat" id="fCat"><button class="on" data-act="fcat" data-v="pouch">${svgI('pouch')} Pouches</button><button data-act="fcat" data-v="other">${svgI('food')} Soft foods</button></div>
+      <input id="fSearch" type="search" placeholder="Search all foods…" autocomplete="off">
       <div class="flist2" id="fAll">${fo.map(row).join('')}</div>
       <p class="small muted" id="fNone" hidden>No match. Add it below.</p>
-      <div class="field"><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Scrambled egg" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
+      <div class="field" id="fNewWrap" hidden><label>Something new</label><div class="row"><input id="fNewName" placeholder="e.g. Scrambled egg" style="flex:2"><input id="fNewCal" type="number" inputmode="numeric" placeholder="cal" style="flex:1"></div>
         <label class="toggle small"><span>Save to my foods</span><input type="checkbox" id="fNewSave" checked></label>
         <button class="btn ghost block sm" data-act="food-new">Add</button></div></div>
       <div id="fItems"></div>${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'food', items: JSON.parse(JSON.stringify(r.items || [])), meals });
@@ -1878,7 +1884,8 @@ const ACT = {
   oz(el) { const i = $('#fOz'); i.value = fmtAmt(Math.max(0, round1((parseFloat(i.value) || 0) + parseFloat(el.dataset.d)))); updBottle(); },
   'oz-set'(el) { $('#fOz').value = el.dataset.v; updBottle(); },
   'show-gmore'(el) { el.hidden = true; $('#gMore').hidden = false; },
-  'show-other'(el) { const w = $('#otherWrap'), open = w.hidden; w.hidden = !open; el.classList.toggle('open', open); },
+  'show-other'(el) { const w = $('#otherWrap'), open = w.hidden; w.hidden = !open; el.classList.toggle('open', open); if (open) foodSearch($('#fSearch').value); },
+  fcat(el) { $$('#fCat button').forEach(b => b.classList.toggle('on', b === el)); const sr = $('#fSearch'); sr.value = ''; foodSearch(''); },
   'show-note'(el) { el.hidden = true; $('#noteWrap').hidden = false; $('#fNote').focus(); },
   unit(el) {
     const kid = curKid(), u = el.dataset.v; if (unitName(kid) === u || !SH || SH.type !== 'bottle') return;

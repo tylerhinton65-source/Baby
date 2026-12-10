@@ -942,3 +942,12 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .gsec{margin-top:10px}
 .gk{font-size:12px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--sub)}
 .gchart text{font-family:inherit}
+
+/* v2.39 All foods: its own look (orange outline on navy) so it doesn't blend with the usuals */
+#sheetWrap .addother[data-act=show-other]{background:color-mix(in srgb,var(--c-food) 16%,transparent);border:1.5px solid var(--c-food);color:#fff}
+#sheetWrap .addother[data-act=show-other] small{color:#ffd9a3}
+#sheetWrap .addother[data-act=show-other] .chev{color:var(--c-food)}
+#otherWrap{border-left:3px solid var(--c-food);padding-left:10px;margin:-2px 0 10px}
+.fcat{margin-bottom:8px}
+.fcat .svi{width:18px;height:18px;vertical-align:-3px}
+.fcat.dim{opacity:.45}
