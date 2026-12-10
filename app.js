@@ -1,11 +1,11 @@
 'use strict';
-/* Baby Tracker — offline-first, syncs through Supabase when set up.
+/* Sprout (formerly Baby Tracker) — offline-first, syncs through Supabase when set up.
    Data model: every record is one JSON object { id, t, updated, deleted, ... }
    t = 'kid' | 'event' | 'food'. Events have { kid, type, start, end?, ...fields }.
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.39.0'; // keep in sync with version.json
+const APP_VERSION = '2.40.0'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -593,7 +593,7 @@ function render() {
 }
 
 function welcomeView() {
-  return `<div class="welcome"><div class="hero">👶</div><h1>Baby Tracker</h1><p class="muted">Feeds, diapers, sleep and more — shared between both your phones.</p></div>
+  return `<div class="welcome"><div class="hero"><img src="icon-192.png" alt=""></div><h1>Sprout</h1><p class="muted">Feeds, diapers, sleep and more — shared between both your phones.</p></div>
   <div class="card"><h3>Add your baby</h3>
     <div class="field"><label>Name</label><input id="wName" value="Caleb" autocomplete="off"></div>
     <div class="field"><label>Birthday</label><input id="wBirth" type="date" value="2026-03-28"></div>
@@ -970,7 +970,7 @@ function settingsView(kid) {
   <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
   <div class="card">${hd('history', '#e43b2f', 'Start fresh')}<p class="small muted" style="margin:-4px 0 10px">Deletes every logged feed, diaper, sleep, pump and bath for all kids, on both phones once synced. Kids and foods stay.</p><button class="btn danger block" data-act="wipe-logs">Clear all logs</button></div>
-  <div class="card">${hd('settings', '#2c4a9e', 'App version')}<div class="row between"><span class="small">Baby Tracker <b>v${APP_VERSION}</b></span><button class="btn sm" data-act="check-update">Check for updates</button></div></div>`;
+  <div class="card">${hd('settings', '#2c4a9e', 'App version')}<div class="row between"><span class="small">Sprout <b>v${APP_VERSION}</b></span><button class="btn sm" data-act="check-update">Check for updates</button></div></div>`;
 }
 
 /* ---------------- sheets ---------------- */
@@ -2024,7 +2024,7 @@ const ACT = {
       <div id="sGh" ${gh ? '' : 'hidden'}>
         <p class="small muted">Use the same private repo and token on both phones. SETUP.md in the app's repo shows how to make them.</p>
         <div class="field"><label>Private data repo</label><input id="sRepo" value="${esc(c.ghRepo || 'tylerhinton65-source/baby-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-        <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+        <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn sm ghost" type="button" style="margin-top:8px" onclick="var t=document.getElementById('sTok').value;if(!t)return;navigator.clipboard.writeText(t).then(function(){toast('Token copied')},function(){toast('Couldn\'t copy')})">Copy token</button></div>
       </div>
       <div id="sSb" ${gh ? 'hidden' : ''}>
         <div class="field"><label>Project URL</label><input id="sUrl" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off"></div>
@@ -2074,7 +2074,7 @@ const CHANGE = {
   import(el) {
     const f = el.files[0]; if (!f) return;
     f.text().then(txt => {
-      const j = JSON.parse(txt); if (!j.records) throw new Error('Not a Baby Tracker backup');
+      const j = JSON.parse(txt); if (!j.records) throw new Error('Not a Sprout backup');
       if (!confirm(`Import ${j.records.length} records? Newer versions of the same entries win.`)) return;
       const inc = j.records.filter(r => { const l = Store.recs.get(r.id); return !l || (r.updated || 0) > (l.updated || 0); });
       Store.merge(inc); inc.forEach(r => Sync.queue.add(r.id)); Sync.saveQ(); Sync.soon(); render(); toast(`Imported ${inc.length}`);

@@ -1,4 +1,6 @@
-# Baby Tracker
+# Sprout
+
+(Formerly "Baby Tracker.")
 
 A home-screen baby log for our family: nursing timer (left/right), bottles (breast milk / formula), solid foods and pouches counted in calories *and* milk-ounce equivalents, every kind of diaper, sleep with nap predictions and nap-transition readiness, and baths. Multiple kids supported.
 

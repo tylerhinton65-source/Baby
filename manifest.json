@@ -1,6 +1,6 @@
 {
-  "name": "Baby Tracker",
-  "short_name": "Baby",
+  "name": "Sprout",
+  "short_name": "Sprout",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

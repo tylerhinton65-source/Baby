@@ -6,19 +6,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Baby">
+<meta name="apple-mobile-web-app-title" content="Sprout">
 <meta name="theme-color" content="#f3f4f6">
-<title>Baby Tracker</title>
+<title>Sprout</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v=2.39.0">
+<link rel="stylesheet" href="styles.css?v=2.40.0">
 </head>
 <body>
 <div id="app">
   <header id="top">
     <button class="kid-chip" data-act="kid-menu" id="kidChip"></button>
-    <button class="sync-dot" data-act="go-settings" id="syncDot" aria-label="Sync status"></button>
+    <div class="brand-r"><span class="brand" aria-hidden="true"><img src="icon-192.png" alt="">Sprout</span><button class="sync-dot" data-act="go-settings" id="syncDot" aria-label="Sync status"></button></div>
   </header>
   <div id="updBar" hidden></div>
   <main id="view"></main>
@@ -38,7 +38,7 @@
   </div>
 </div>
 <div id="toast" hidden></div>
-<script src="app.js?v=2.39.0"></script>
+<script src="app.js?v=2.40.0"></script>
 <script>
 // Safety net: if the app hasn't drawn after 8s, offer a reload instead of a blank screen.
 setTimeout(function () {
