@@ -47,9 +47,6 @@ textarea{min-height:64px;resize:vertical;font-weight:500}
 .kid-chip{display:flex;align-items:center;gap:10px;font-weight:900;font-size:22px;text-align:left}
 .kid-chip .av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:24px;background:var(--gold);box-shadow:0 3px 0 rgba(0,0,0,.18)}
 .kid-chip small{display:block;font-weight:700;font-size:13px;color:var(--sub)}
-.brand-r{display:flex;align-items:center;gap:10px}
-.brand{display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px;color:var(--sub)}
-.brand img{width:22px;height:22px;border-radius:6px}
 .sync-dot{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--soft)}
 .sync-dot i{width:11px;height:11px;border-radius:50%;background:var(--sub);display:block;opacity:.6}
 .sync-dot.ok i{background:#3ddc84;opacity:1} .sync-dot.pending i{background:var(--warn);opacity:1} .sync-dot.err i{background:var(--bad);opacity:1}
