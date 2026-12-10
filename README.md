@@ -6,7 +6,7 @@ A home-screen baby log for our family: nursing timer (left/right), bottles (brea
 
 - Plain HTML/CSS/JS, no build step. Served by GitHub Pages.
 - Works offline (IndexedDB + service worker).
-- Syncs between phones through a private GitHub repo (or optionally Supabase) — see **SETUP.md**.
+- Syncs between phones through a private GitHub repo — see **SETUP.md**.
 
 ## Adding a new kind of log later
 Everything is stored as flexible JSON records, so no database changes are needed:

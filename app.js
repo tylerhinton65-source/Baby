@@ -1,11 +1,11 @@
 'use strict';
-/* Sprout (formerly Baby Tracker) — offline-first, syncs through Supabase when set up.
+/* Sprout (formerly Baby Tracker) — offline-first, syncs through a private GitHub repo when set up.
    Data model: every record is one JSON object { id, t, updated, deleted, ... }
    t = 'kid' | 'event' | 'food'. Events have { kid, type, start, end?, ...fields }.
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.40.1'; // keep in sync with version.json
+const APP_VERSION = '2.41'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -74,69 +74,20 @@ const Store = {
   merge(list) { const out = []; for (const r of list) { this.recs.set(r.id, r); out.push(r); } if (out.length) { this.persist(out); invalidate(); } }
 };
 
-/* ---------------- sync (Supabase REST) ---------------- */
+/* ---------------- sync (private GitHub repo, see GHS below) ---------------- */
 const Sync = {
   cfg: LS.get('sync', {}), queue: new Set(LS.get('queue', [])), busy: false, err: '', timer: null,
-  get gh() { return this.cfg.mode === 'github'; },
-  get ready() { return this.gh ? !!(this.cfg.ghRepo && this.cfg.ghToken) : !!(this.cfg.url && this.cfg.key && this.cfg.session); },
+  get gh() { return true; },
+  get ready() { return !!(this.cfg.ghRepo && this.cfg.ghToken); },
   saveCfg() { LS.set('sync', this.cfg); }, saveQ() { LS.set('queue', [...this.queue]); },
-  base() { return this.cfg.url.trim().replace(/\/+$/, ''); },
-  async auth(body, grant) {
-    const r = await fetch(`${this.base()}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: this.cfg.key.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || `Sign-in failed (${r.status})`);
-    this.cfg.session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000 - 60e3, email: j.user && j.user.email };
-    this.saveCfg();
-  },
-  async signIn(email, pw) { await this.auth({ email, password: pw }, 'password'); this.cfg.lastPull = null; this.saveCfg(); this.queue = new Set([...Store.recs.keys()]); this.saveQ(); },
-  signOut() { if (this.gh) delete this.cfg.ghToken; else delete this.cfg.session; this.saveCfg(); render(); },
-  async token(force) {
-    const s = this.cfg.session; if (!s) throw new Error('Not signed in');
-    if (force || Date.now() > s.exp) {
-      try { await this.auth({ refresh_token: s.refresh }, 'refresh_token'); }
-      catch (e) { delete this.cfg.session; this.saveCfg(); throw new Error('Signed out — please sign in again'); }
-    }
-    return this.cfg.session.access;
-  },
-  async req(path, opts = {}, retry = true) {
-    const tok = await this.token();
-    const r = await fetch(`${this.base()}/rest/v1/${path}`, { ...opts, headers: { apikey: this.cfg.key.trim(), Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
-    if (r.status === 401 && retry) { await this.token(true); return this.req(path, opts, false); }
-    if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(`Sync error ${r.status}: ${t.slice(0, 160)}`); }
-    const txt = await r.text(); return txt ? JSON.parse(txt) : null;
-  },
+  signOut() { delete this.cfg.ghToken; this.saveCfg(); render(); },
   soon() { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), 600); },
   async run() {
     if (!this.ready || this.busy || !navigator.onLine) { renderSyncDot(); return; }
     this.busy = true; renderSyncDot();
     try {
-      if (this.gh) { const got = await GHS.pull(); await GHS.push(); this.cfg.lastSync = Date.now(); this.err = ''; this.saveCfg(); this.saveQ(); if (got) render(); return; }
-      if (this.queue.size) {
-        const ids = [...this.queue];
-        const rows = ids.map(id => Store.recs.get(id)).filter(Boolean).map(r => ({ id: r.id, doc: r, updated_at: new Date(r.updated || 0).toISOString(), deleted: !!r.deleted }));
-        for (let i = 0; i < rows.length; i += 200)
-          await this.req('records?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.slice(i, i + 200)) });
-        ids.forEach(id => { const r = Store.recs.get(id); if (!r || rows.find(x => x.id === id)) this.queue.delete(id); });
-        this.saveQ();
-      }
-      let since = this.cfg.lastPull || '1970-01-01T00:00:00Z', got = false;
-      for (let page = 0; page < 40; page++) {
-        const from = new Date(new Date(since).getTime() - 5000).toISOString();
-        const rows = await this.req(`records?select=id,doc,synced_at&synced_at=gt.${encodeURIComponent(page ? since : from)}&order=synced_at.asc&limit=1000`);
-        const incoming = [];
-        for (const row of rows || []) {
-          const remote = row.doc; if (!remote || !remote.id) continue;
-          const local = Store.recs.get(remote.id);
-          if (!local || (remote.updated || 0) >= (local.updated || 0)) {
-            if (!local || JSON.stringify(local) !== JSON.stringify(remote)) incoming.push(remote);
-            this.queue.delete(remote.id);
-          }
-          if (row.synced_at > since) since = row.synced_at;
-        }
-        if (incoming.length) { Store.merge(incoming); got = true; }
-        if (!rows || rows.length < 1000) break;
-      }
-      this.cfg.lastPull = since; this.cfg.lastSync = Date.now(); this.err = ''; this.saveCfg(); this.saveQ();
+      const got = await GHS.pull(); await GHS.push();
+      this.cfg.lastSync = Date.now(); this.err = ''; this.saveCfg(); this.saveQ();
       if (got) render();
     } catch (e) { this.err = e.message || String(e); }
     finally { this.busy = false; renderSyncDot(); if (S.tab === 'settings' && !sheetOpen()) render(); }
@@ -955,7 +906,7 @@ function settingsView(kid) {
   const c = Sync.cfg, ks = kids(), fs = foods();
   const status = `<p class="small muted" style="margin:0 0 10px">${Sync.err ? `<span style="color:var(--bad)">${esc(Sync.err)}</span>` : c.lastSync ? 'Last synced ' + ago(c.lastSync) : 'Not synced yet'}${Sync.queue.size ? ` · ${Sync.queue.size} waiting to upload` : ''}</p>`;
   const syncBody = Sync.ready
-    ? `<p class="small" style="margin:0 0 4px">${Sync.gh ? `Saving to GitHub repo <b>${esc(c.ghRepo)}</b>` : `Signed in as <b>${esc((c.session && c.session.email) || '')}</b>`}</p>${status}
+    ? `<p class="small" style="margin:0 0 4px">${`Saving to GitHub repo <b>${esc(c.ghRepo)}</b>`}</p>${status}
        <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Disconnect</button></div>`
     : `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`;
   return `<div class="card">${hd('kids', '#f3b815', 'Kids')}<div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
@@ -2018,37 +1969,19 @@ const ACT = {
     S.tab = 'today'; render();
   },
   'sync-sheet'() {
-    const c = Sync.cfg, gh = c.mode !== 'supabase';
+    const c = Sync.cfg;
     openSheet(`<h2>🔄 Sync between phones</h2>
-      <div class="seg" id="sMode" style="margin-bottom:14px"><button class="${gh ? 'on' : ''}" data-act="sync-mode" data-v="github">GitHub</button><button class="${gh ? '' : 'on'}" data-act="sync-mode" data-v="supabase">Supabase</button></div>
-      <div id="sGh" ${gh ? '' : 'hidden'}>
-        <p class="small muted">Use the same private repo and token on both phones. SETUP.md in the app's repo shows how to make them.</p>
-        <div class="field"><label>Private data repo</label><input id="sRepo" value="${esc(c.ghRepo || 'tylerhinton65-source/baby-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-        <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn sm ghost" type="button" style="margin-top:8px" onclick="var t=document.getElementById('sTok').value;if(!t)return;navigator.clipboard.writeText(t).then(function(){toast('Token copied')},function(){toast('Couldn\'t copy')})">Copy token</button></div>
-      </div>
-      <div id="sSb" ${gh ? 'hidden' : ''}>
-        <div class="field"><label>Project URL</label><input id="sUrl" value="${esc(c.url || '')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off"></div>
-        <div class="field"><label>Publishable (anon) key</label><input id="sKey" value="${esc(c.key || '')}" placeholder="sb_publishable_… or eyJ…" autocapitalize="off" autocorrect="off"></div>
-        <div class="field"><label>Family email</label><input id="sEmail" type="email" value="${esc((c.session && c.session.email) || c.email || '')}" autocapitalize="off"></div>
-        <div class="field"><label>Family password</label><input id="sPw" type="password"></div>
-      </div>
+      <p class="small muted">Use the same private repo and token on every phone. SETUP.md in the app's repo shows how to make them.</p>
+      <div class="field"><label>Private data repo</label><input id="sRepo" value="${esc(c.ghRepo || 'tylerhinton65-source/baby-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn sm ghost" type="button" style="margin-top:8px" onclick="var t=document.getElementById('sTok').value;if(!t)return;navigator.clipboard.writeText(t).then(function(){toast('Token copied')},function(){toast('Couldn\\'t copy')})">Copy token</button></div>
       <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="sync-connect">Connect</button></div>`, { light: 1 });
   },
-  'sync-mode'(el) { $$('#sMode button').forEach(b => b.classList.toggle('on', b === el)); $('#sGh').hidden = el.dataset.v !== 'github'; $('#sSb').hidden = el.dataset.v === 'github'; },
   async 'sync-connect'(el) {
-    const gh = $('#sMode .on').dataset.v === 'github';
     el.textContent = 'Connecting…'; el.disabled = true;
     try {
-      if (gh) {
-        const repo = $('#sRepo').value.trim(), tok = $('#sTok').value.trim();
-        if (!/^[\w.-]+\/[\w.-]+$/.test(repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '')) || !tok) throw new Error('Enter the repo as owner/name, plus the token');
-        await GHS.connect(repo, tok);
-      } else {
-        const url = $('#sUrl').value.trim(), key = $('#sKey').value.trim(), email = $('#sEmail').value.trim(), pw = $('#sPw').value;
-        if (!/^https:\/\//.test(url) || !key || !email || !pw) throw new Error('Fill in all four');
-        Sync.cfg.url = url; Sync.cfg.key = key; Sync.cfg.email = email; Sync.cfg.mode = 'supabase'; Sync.saveCfg();
-        await Sync.signIn(email, pw);
-      }
+      const repo = $('#sRepo').value.trim(), tok = $('#sTok').value.trim();
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '')) || !tok) throw new Error('Enter the repo as owner/name, plus the token');
+      await GHS.connect(repo, tok);
       closeSheet(); toast('Connected! Syncing…'); await Sync.run(); toast(Sync.err || 'Synced ✓'); render();
     } catch (e) { el.textContent = 'Connect'; el.disabled = false; toast(e.message); }
   },
