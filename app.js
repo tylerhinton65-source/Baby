@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.43'; // keep in sync with version.json
+const APP_VERSION = '2.44'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -111,10 +111,13 @@ function mergeRemote(list) {
   if (incoming.length) Store.merge(incoming);
   return incoming.length > 0;
 }
+// Family codes: blank (older phones) means the Hinton family, which is also the default
+const HOME_FAMILY = 'hinton';
+function famCode(f) { return String(f || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || HOME_FAMILY; }
 const GHS = {
   get c() { return Sync.cfg; },
-  // Each family gets its own folder (families/<code>/); a blank code is Tyler & Lauren's files at the top of the repo.
-  pre() { const f = this.c.ghFamily; return f ? `families/${f}/` : ''; },
+  // Each family gets its own folder (families/<code>/). The Hinton family (Tyler & Lauren) keeps the original files at the top of the repo.
+  pre() { const f = famCode(this.c.ghFamily); return f === HOME_FAMILY ? '' : `families/${f}/`; },
   async api(path, opts = {}) {
     return fetch('https://api.github.com' + path, { cache: 'no-store', ...opts, headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + this.c.ghToken.trim(), 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) } });
   },
@@ -125,7 +128,7 @@ const GHS = {
     return new Error(`GitHub error ${r.status}${m ? ': ' + m : ''}`);
   },
   async connect(repo, token, family = '') {
-    this.c.ghFamily = String(family).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    this.c.ghFamily = famCode(family);
     this.c.ghRepo = repo.replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, ''); this.c.ghToken = token;
     const r = await this.api(`/repos/${this.c.ghRepo}`); if (!r.ok) throw await this.fail(r);
     const j = await r.json();
@@ -910,7 +913,7 @@ function settingsView(kid) {
   const c = Sync.cfg, ks = kids(), fs = foods();
   const status = `<p class="small muted" style="margin:0 0 10px">${Sync.err ? `<span style="color:var(--bad)">${esc(Sync.err)}</span>` : c.lastSync ? 'Last synced ' + ago(c.lastSync) : 'Not synced yet'}${Sync.queue.size ? ` · ${Sync.queue.size} waiting to upload` : ''}</p>`;
   const syncBody = Sync.ready
-    ? `<p class="small" style="margin:0 0 4px">${`Saving to GitHub repo <b>${esc(c.ghRepo)}</b>${c.ghFamily ? ` · family <b>${esc(c.ghFamily)}</b>` : ''}`}</p>${status}
+    ? `<p class="small" style="margin:0 0 4px">${`Saving to GitHub repo <b>${esc(c.ghRepo)}</b> · family <b>${esc(famCode(c.ghFamily))}</b>`}</p>${status}
        <div class="row"><button class="btn sm" data-act="sync-now">Sync now</button><button class="btn ghost sm" data-act="sync-sheet">Edit</button><button class="btn ghost sm" data-act="sign-out">Disconnect</button></div>`
     : `<p class="small muted">Not set up. Your data is only on this phone right now.</p><button class="btn block" data-act="sync-sheet">Set up sync</button>`;
   return `<div class="card">${hd('kids', '#f3b815', 'Kids')}<div class="list">${ks.map(k => `<button class="item" data-act="kid-edit" data-id="${k.id}"><span class="ic" style="background:var(--soft)">${esc(k.emoji || '👶')}</span><div class="tx"><b>${esc(k.name)}</b><span>${ageText(k)} · born ${new Date(k.birth + 'T00:00').toLocaleDateString()}</span></div><div class="tm">Edit ›</div></button>`).join('')}</div>
@@ -1977,7 +1980,7 @@ const ACT = {
     openSheet(`<h2>🔄 Sync between phones</h2>
       <p class="small muted">Use the same private repo and token on every phone. SETUP.md in the app's repo shows how to make them.</p>
       <div class="field"><label>Private data repo</label><input id="sRepo" value="${esc(c.ghRepo || 'tylerhinton65-source/baby-data')}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-      <div class="field"><label>Family code</label><input id="sFam" value="${esc(c.ghFamily || '')}" placeholder="e.g. smiths" autocapitalize="off" autocorrect="off" spellcheck="false"><p class="small muted" style="margin:6px 0 0">Each family gets its own code so their kids stay separate. Leave blank for Tyler &amp; Lauren.</p></div>
+      <div class="field"><label>Family code</label><input id="sFam" value="${esc(famCode(c.ghFamily))}" placeholder="${HOME_FAMILY}" autocapitalize="off" autocorrect="off" spellcheck="false"><p class="small muted" style="margin:6px 0 0">Each family gets its own code (usually your last name) so their kids stay separate. <b>${HOME_FAMILY}</b> is Tyler &amp; Lauren — other families, change it to yours.</p></div>
       <div class="field"><label>Access token</label><input id="sTok" type="password" value="${esc(c.ghToken || '')}" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn sm ghost" type="button" style="margin-top:8px" onclick="var t=document.getElementById('sTok').value;if(!t)return;navigator.clipboard.writeText(t).then(function(){toast('Token copied')},function(){toast('Couldn\\'t copy')})">Copy token</button></div>
       <div class="actions"><button class="btn ghost" data-act="close-sheet">Cancel</button><button class="btn" data-act="sync-connect">Connect</button></div>`, { light: 1 });
   },
