@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.46'; // keep in sync with version.json
+const APP_VERSION = '2.47'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1141,7 +1141,7 @@ const SHEETS = {
         <p class="note" id="fNightHint" style="margin:6px 2px 0" ${cont ? '' : 'hidden'}>${cont ? nightHint(cont) : ''}</p></div>
       <label class="toggle"><span>Fought it / took a long time to fall asleep</span><input type="checkbox" id="fFought" ${r.fought ? 'checked' : ''}></label>
       ${noteField(r.note)}
-      ${isRunning ? `<button class="lrow wkrow" style="--tc:var(--c-sleep)" data-act="add" data-type="sleep" data-past="1">${tileI('sleep', 'pop')}<span class="lt2"><b>Log a past nap</b><small>add an earlier sleep without waking him</small></span><span class="chev">›</span></button>` : ''}
+      ${isRunning ? `<button class="lrow wkrow" style="--tc:var(--c-sleep)" data-act="add" data-type="sleep" data-past="1">${tileI('sleep', 'pop')}<span class="lt2"><b>Log a past nap</b><small>add an earlier sleep</small></span><span class="chev">›</span></button>` : ''}
       ${!rec && !pastOnly ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
       <div class="actions">${rec ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet" id="fSleepSave">${isRunning ? 'Wake up' : rec ? 'Save' : 'Start sleep'}</button></div>`,
       { rec: r, type: 'sleep', mode: rec ? 'edit' : 'now', running: isRunning, t0: toInput(r.start) });
