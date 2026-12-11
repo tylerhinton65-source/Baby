@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.45'; // keep in sync with version.json
+const APP_VERSION = '2.46'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1122,17 +1122,18 @@ const SHEETS = {
       <label class="toggle"><span>Diaper rash</span><input type="checkbox" id="fRash" ${r.rash ? 'checked' : ''}></label>
       ${noteField(r.note)}${actions(rec)}`, { rec: r, type: 'diaper' });
   },
-  sleep(rec) {
+  sleep(rec, past) {
     const kid = curKid();
     const running = sleepsOf(kid).find(e => !e.end);
-    if (!rec && running) return SHEETS.sleep(running);
+    if (!rec && running && !past) return SHEETS.sleep(running);
+    const pastOnly = !rec && !!running; // he's asleep now, so a new entry can only be a past sleep
     let r = rec || newEvent('sleep', { end: null });
     const h = new Date(r.start).getHours(), cont = !rec && nightContinues(kid, r.start);
     if (r.night == null) r.night = !!cont || h >= 18 || h < 5;
     else if (rec && !r.night && isNight(r)) r = { ...r, night: true }; // older entry the night rule now counts as night
     const isRunning = r.updated && !r.end;
     openSheet(`${title('sleep', !!rec && !isRunning)}
-      ${!rec ? `<div class="seg" id="fMode" style="margin-bottom:14px"><button class="on" data-act="sleep-mode" data-v="now">Start now</button><button data-act="sleep-mode" data-v="past">Log a past sleep</button></div>` : ''}
+      ${!rec ? `<div class="seg" id="fMode" style="margin-bottom:14px">${pastOnly ? '' : `<button class="on" data-act="sleep-mode" data-v="now">Start now</button>`}<button ${pastOnly ? 'class="on"' : ''} data-act="sleep-mode" data-v="past">Log a past sleep</button></div>${pastOnly ? `<p class="small muted" style="margin:-6px 2px 12px">${esc(kid.name || 'Baby')} is asleep now (since ${fmtTime(running.start)}). This adds an earlier sleep.</p>` : ''}` : ''}
       ${isRunning ? `<div class="slpcard"><span class="sc-ic">${svgI('sleep')}</span><div><div class="sc-k">${r.night ? 'Asleep' : 'Napping'} since ${fmtTime(r.start)}</div><div class="sc-t timer" data-since="${r.start}"></div></div><span class="sc-stars">✦ · ✧</span></div>` : ''}
       <div id="fStartWrap">${timeField('fTime', r.start, 'Fell asleep')}</div>
       <div id="fEndWrap" ${!rec ? 'hidden' : ''}>${timeField('fEnd', r.end || Date.now(), isRunning ? 'Woke up (leave as now)' : 'Woke up')}</div>
@@ -1140,7 +1141,8 @@ const SHEETS = {
         <p class="note" id="fNightHint" style="margin:6px 2px 0" ${cont ? '' : 'hidden'}>${cont ? nightHint(cont) : ''}</p></div>
       <label class="toggle"><span>Fought it / took a long time to fall asleep</span><input type="checkbox" id="fFought" ${r.fought ? 'checked' : ''}></label>
       ${noteField(r.note)}
-      ${!rec ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
+      ${isRunning ? `<button class="lrow wkrow" style="--tc:var(--c-sleep)" data-act="add" data-type="sleep" data-past="1">${tileI('sleep', 'pop')}<span class="lt2"><b>Log a past nap</b><small>add an earlier sleep without waking him</small></span><span class="chev">›</span></button>` : ''}
+      ${!rec && !pastOnly ? `<button class="lrow wkrow" style="--tc:var(--c-wake)" data-act="add" data-type="wake">${tileI('wake', 'pop')}<span class="lt2"><b>Woke up for the day</b><small>log his morning wake-up instead</small></span><span class="chev">›</span></button>` : ''}
       <div class="actions">${rec ? `<button class="btn danger" data-act="del-rec">Delete</button>` : `<button class="btn ghost" data-act="close-sheet">Cancel</button>`}<button class="btn" data-act="save-sheet" id="fSleepSave">${isRunning ? 'Wake up' : rec ? 'Save' : 'Start sleep'}</button></div>`,
       { rec: r, type: 'sleep', mode: rec ? 'edit' : 'now', running: isRunning, t0: toInput(r.start) });
   },
@@ -1263,7 +1265,9 @@ function saveSheet() {
       if (r.night) delete r.napForced; else if (st.nightTouched) r.napForced = true;
       if (st.mode === 'now') { const now = Date.now(); r.start = isNaN(t) || $('#fTime').value === st.t0 ? now : Math.min(t, now); r.end = null; }
       else if (st.running) { const e = fromInput($('#fEnd').value); r.end = isNaN(e) ? Date.now() : Math.min(e, Date.now()); }
-      else { const e = fromInput($('#fEnd').value); if (isNaN(e) || e <= r.start) return toast('Wake-up time must be after fall-asleep time'); r.end = e; }
+      else { const e = fromInput($('#fEnd').value); if (isNaN(e) || e <= r.start) return toast('Wake-up time must be after fall-asleep time'); r.end = e;
+        const run = !r.updated && sleepsOf(curKid()).find(x => !x.end && x.id !== r.id);
+        if (run && r.end > run.start) return toast(`He's been asleep since ${fmtTime(run.start)}. Wake-up time must be before that`); }
       if (r.end && r.end <= r.start) return toast('Wake-up time must be after fall-asleep time');
       break;
     }
@@ -1825,7 +1829,7 @@ const ACT = {
   add(el) {
     const ty = el.dataset.type, from = SH && (SH.menu || SH.from);
     if (el.dataset.past && ty === 'nurse') SHEETS.nurseManual();
-    else if (el.dataset.past && ty === 'sleep') { SHEETS.sleep(null); ACT['sleep-mode']({ dataset: { v: 'past' } }); }
+    else if (el.dataset.past && ty === 'sleep') { SHEETS.sleep(null, true); ACT['sleep-mode']({ dataset: { v: 'past' } }); }
     else SHEETS[ty](null);
     if (from && SH) { SH.from = from; $('#sheetBack').hidden = false; }
   },
@@ -1899,7 +1903,7 @@ const ACT = {
     SH.mode = el.dataset.v; $$('#fMode button').forEach(b => b.classList.toggle('on', b.dataset.v === el.dataset.v));
     const past = el.dataset.v === 'past'; $('#fEndWrap').hidden = !past;
     if (!past) { setTime('fTime', Date.now()); SH.t0 = $('#fTime').value; }
-    if (past) { const b = baseNow(); setTime('fTime', b - H); setTime('fEnd', b); }
+    if (past) { const run = sleepsOf(curKid()).find(e => !e.end), b = run ? Math.min(baseNow(), run.start) : baseNow(); setTime('fTime', b - H); setTime('fEnd', b); }
     sleepAutoNight();
     $('#fSleepSave').textContent = past ? 'Save' : 'Start sleep';
   },
