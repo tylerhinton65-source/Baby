@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.44'; // keep in sync with version.json
+const APP_VERSION = '2.45'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -463,24 +463,42 @@ function predict(kid) {
   // Latest sensible bedtime: a bit after this kid's usual, never past 9:30 PM.
   const usual = median(sleepHistory(kid, 7).map(d => d.bed.start - sod(d.bed.start)).filter(x => x > 15 * H && x < 23 * H));
   const cap = d0 + Math.min(21.5 * H, usual ? usual + 45 * M : 20.5 * H);
-  let items, next, total = Math.max(plan.n, naps.length), dropped = 0;
+  // Earliest sensible bedtime: not much before this kid's usual, never before 6 PM.
+  // If the day runs early, add a short catnap to bridge to it; if that still isn't enough, hold bedtime at 6 PM.
+  const floor = d0 + Math.max(18 * H, usual ? usual - 75 * M : 19 * H), hardFloor = d0 + 18 * H;
+  const CATNAP = 25 * M;
+  // After a short nap (under 40 min), sleep pressure builds faster, so the next window is ~12% shorter.
+  const shortF = a => a && a.end && a.end - a.start < 40 * M ? 0.88 : 1;
+  let items, next, total = Math.max(plan.n, naps.length), dropped = 0, catnap = 0, held = false;
   while (true) {
-    items = [{ kind: 'wake', start: wake, actual: true }]; next = null; let cur = wake;
+    items = [{ kind: 'wake', start: wake, actual: true }]; next = null; let cur = wake, prev = null;
     for (let i = 0; i < total; i++) {
       const a = naps[i];
-      if (a) { const end = a.end || Math.max(now, a.start + napAt(i)); items.push({ kind: 'nap', i, start: a.start, end, actual: true, running: !a.end }); cur = end; continue; }
-      let s = cur + wwAt(i); const it = { kind: 'nap', i, start: s, actual: false };
+      if (a) { const end = a.end || Math.max(now, a.start + napAt(i)); items.push({ kind: 'nap', i, start: a.start, end, actual: true, running: !a.end }); cur = end; prev = a; continue; }
+      const isCat = catnap && i === total - 1;
+      let s = cur + (isCat ? wwAt(Math.max(0, i - 1)) : wwAt(i)) * shortF(prev); const it = { kind: 'nap', i, start: s, actual: false, catnap: isCat || undefined };
       if (!next) { next = it; if (s < now) { it.overdue = true; s = now; } }
-      it.end = s + napAt(i); items.push(it); cur = it.end;
+      it.end = s + (isCat ? CATNAP : napAt(i)); items.push(it); cur = it.end; prev = null;
     }
-    const bedIt = { kind: 'bed', start: Math.max(cur + wwAt(total), next ? 0 : 0), actual: false };
+    const bedIt = { kind: 'bed', start: cur + wwAt(Math.max(total, plan.n)) * shortF(prev), actual: false };
+    if (held || bedIt.start < hardFloor && catnap) { bedIt.start = Math.max(bedIt.start, hardFloor); held = true; }
     if (!next) { next = bedIt; if (bedIt.start < now) { bedIt.overdue = true; } }
     items.push(bedIt);
-    if (bedIt.start > cap && total > naps.length && total > 1) { total--; dropped++; continue; }
+    if (bedIt.start > cap && total > naps.length && total > 1 && !catnap) { total--; dropped++; continue; }
+    if (bedIt.start < floor && !catnap && !held) {
+      // Only add a catnap if it hasn't been missed and there's room before bedtime for it.
+      if (Math.max(now, cur + wwAt(Math.max(0, total - 1))) < d0 + 17 * H) { catnap = 1; total++; continue; }
+      held = bedIt.start < hardFloor; if (held) continue;
+    }
+    if (catnap && bedIt.start > cap) { catnap = 0; total--; held = true; continue; } // catnap would push bed too late: skip it, hold bedtime
     break;
   }
   let tip = '';
-  if (dropped) tip = `Running late today, so the schedule skips ${dropped > 1 ? dropped + ' naps' : 'the last nap'} to keep bedtime reasonable.`;
+  if (dropped && catnap) tip = `Running behind, so a short catnap (~${Math.round(CATNAP / M)} min) instead of a full nap keeps bedtime reasonable.`;
+  else if (dropped && held) tip = 'Running behind and it\'s too late for a nap, so go for an early bedtime.';
+  else if (dropped) tip = `Running late today, so the schedule skips ${dropped > 1 ? dropped + ' naps' : 'the last nap'} to keep bedtime reasonable.`;
+  else if (catnap) tip = `Early day, so the schedule adds a short catnap (~${Math.round(CATNAP / M)} min) to bridge to a normal bedtime.`;
+  else if (held) tip = 'Off day. Bedtime is held at an early-but-reasonable time; a short catnap can help him get there.';
   else if (next && next.kind === 'nap' && plan.n >= 3 && next.i === plan.n - 1 && next.start >= d0 + 17.5 * H)
     tip = 'This last nap is landing late. Option: skip it and do an earlier bedtime instead.';
   const runNap = running && !isNight(running) ? running : null;
@@ -670,7 +688,7 @@ function nextUpWidget(kid, p) {
     let nap = null, feed = null;
     if (p.next) {
       const from = (() => { const done = (p.items || []).filter(i => i.actual && i.end && i.end <= now); const l = done[done.length - 1]; return l ? l.end : p.wake; })();
-      nap = { at: p.next.overdue ? now : p.next.start, fr: clamp((now - from) / Math.max(1, p.next.start - from), 0, 1), what: p.next.kind === 'bed' ? 'bedtime' : 'a nap', opened: p.next.overdue ? p.next.start : null };
+      nap = { at: p.next.overdue ? now : p.next.start, fr: clamp((now - from) / Math.max(1, p.next.start - from), 0, 1), what: p.next.kind === 'bed' ? 'bedtime' : p.next.catnap ? 'a catnap' : 'a nap', opened: p.next.overdue ? p.next.start : null };
     }
     const f = feedGuess(kid);
     if (f && !(nightNow || (nap && nap.what === 'bedtime' && f.at > nap.at + 30 * M))) feed = { at: Math.max(now, f.at), fr: clamp(1 - (f.at - now) / f.gap, 0, 1), late: f.at < now };
@@ -753,7 +771,7 @@ function sleepView(kid) {
   if (p.items) {
     sched = `<ul class="sched">${p.items.map(it => {
       const cls = it.actual && !it.running ? 'done' : (it === p.next || it.running) ? 'now' : '';
-      const lbl = it.kind === 'wake' ? 'Woke up' : it.kind === 'bed' ? 'Bedtime' : `Nap ${it.i + 1}`;
+      const lbl = it.kind === 'wake' ? 'Woke up' : it.kind === 'bed' ? 'Bedtime' : it.catnap ? 'Catnap' : `Nap ${it.i + 1}`;
       const tm = it.kind === 'wake' ? fmtTime(it.start) : it.kind === 'bed' ? (it.actual ? '' : '~') + fmtTime(it.start) : it.actual ? `${fmtTime(it.start)}–${it.running ? 'now' : fmtTime(it.end)}` : `~${fmtTime(it.start)}–${fmtTime(it.end)}`;
       return `<li class="${cls}"><span class="sic ${it.kind}">${svgI(it.kind === 'wake' ? 'wake' : 'sleep')}</span><span class="lbl">${lbl}${it.overdue ? ' <span class="pill warn">ready now</span>' : ''}</span><span class="t">${tm}</span></li>`;
     }).join('')}</ul>`;
