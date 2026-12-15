@@ -22,26 +22,41 @@
     document.body.appendChild(root);
     cv = root.querySelector('canvas'); cx = cv.getContext('2d');
     // Stop the page from zooming, scrolling, selecting or opening menus.
-    const stop = e => { if (e.cancelable) e.preventDefault(); };
-    ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'gestureend', 'contextmenu', 'selectstart', 'dblclick', 'wheel']
-      .forEach(t => root.addEventListener(t, stop, { passive: false }));
-    cv.addEventListener('pointerdown', down);
-    cv.addEventListener('pointermove', move);
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => cv.addEventListener(t, up));
-    const ex = root.querySelector('.pm-exit');
-    ex.addEventListener('pointerdown', e => { e.stopPropagation(); holdStart(); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => ex.addEventListener(t, holdEnd));
+    const ex = root.querySelector('.pm-exit'), sb = root.querySelector('.pm-snd'); let st = null;
     // The sound toggle only answers to a slow, deliberate hold so baby taps don't flip it.
-    const sb = root.querySelector('.pm-snd'); let st = null;
-    sb.addEventListener('pointerdown', e => { e.stopPropagation(); st = setTimeout(() => { sound = !sound; try { localStorage.setItem(LS_SOUND, sound ? '1' : '0'); } catch (_) {} sb.textContent = sound ? '🔊' : '🔇'; if (sound) audio(); }, 900); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => sb.addEventListener(t, () => clearTimeout(st)));
+    const sndDown = () => { clearTimeout(st); st = setTimeout(() => { sound = !sound; try { localStorage.setItem(LS_SOUND, sound ? '1' : '0'); } catch (_) {} sb.textContent = sound ? '🔊' : '🔇'; if (sound) audio(); }, 900); };
+    const onBtn = (t, x, y, isDown) => {
+      const el = document.elementFromPoint(x, y);
+      if (el && el.closest('.pm-exit')) { if (isDown) { exitId = t; holdStart(); } return true; }
+      if (el && el.closest('.pm-snd')) { if (isDown) { sndId = t; sndDown(); } return true; }
+      return false;
+    };
+    let exitId = null, sndId = null;
+    const tStart = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) { if (!onBtn(t.identifier, t.clientX, t.clientY, true)) down(t.identifier, t.clientX, t.clientY); } if (e.touches.length >= 3) bloom(); };
+    const tMove = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); };
+    const tEnd = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) {
+      if (t.identifier === exitId) { exitId = null; holdEnd(); } else if (t.identifier === sndId) { sndId = null; clearTimeout(st); } else up(t.identifier); } };
+    root.addEventListener('touchstart', tStart, { passive: false });
+    root.addEventListener('touchmove', tMove, { passive: false });
+    root.addEventListener('touchend', tEnd, { passive: false });
+    root.addEventListener('touchcancel', tEnd, { passive: false });
+    const stop = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); };
+    ['gesturestart', 'gesturechange', 'gestureend', 'contextmenu', 'selectstart', 'dblclick', 'wheel', 'click'].forEach(t => root.addEventListener(t, stop, { passive: false }));
+    // Mouse (computer) fallback.
+    let mDown = false;
+    root.addEventListener('mousedown', e => { mDown = true; if (!onBtn('m', e.clientX, e.clientY, true)) down('m', e.clientX, e.clientY); });
+    root.addEventListener('mousemove', e => { if (mDown) move('m', e.clientX, e.clientY); });
+    addEventListener('mouseup', () => { if (!mDown) return; mDown = false; if (exitId === 'm') { exitId = null; holdEnd(); } else if (sndId === 'm') { sndId = null; clearTimeout(st); } else up('m'); });
     addEventListener('resize', size);
+    if (window.visualViewport) visualViewport.addEventListener('resize', size);
     document.addEventListener('visibilitychange', () => { if (!open) return; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { lockWake(); loop(); } });
   }
 
   function size() {
     if (!cv) return;
-    dpr = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+    // Measure the overlay itself, so the canvas always matches what's really on screen.
+    const r = root.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2); W = Math.round(r.width) || innerWidth; H = Math.round(r.height) || innerHeight;
     cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     paintBg(1);
   }
@@ -53,29 +68,28 @@
   }
 
   /* ---- touches ---- */
-  function down(e) {
+  function down(id, cx0, cy0) {
     const hue = HUES[hueIx++ % HUES.length] + (Math.random() * 20 - 10);
-    const p = { x: e.clientX, y: e.clientY, hue, t: performance.now(), dist: 0 };
-    ptrs.set(e.pointerId, p);
+    const p = { x: cx0, y: cy0, hue, t: performance.now(), dist: 0 };
+    ptrs.set(id, p);
     burst(p.x, p.y, hue, 18);
     rings.push({ x: p.x, y: p.y, r: 6, hue, a: 1 });
     note(p.y);
-    if (ptrs.size >= 3) bloom();
   }
-  function move(e) {
-    const p = ptrs.get(e.pointerId); if (!p) return;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y, d = Math.hypot(dx, dy);
+  function move(id, ex, ey) {
+    const p = ptrs.get(id); if (!p) return;
+    const dx = ex - p.x, dy = ey - p.y, d = Math.hypot(dx, dy);
     const steps = Math.max(1, Math.min(8, Math.floor(d / 6)));
     for (let i = 1; i <= steps; i++) {
       const x = p.x + dx * i / steps, y = p.y + dy * i / steps;
       parts.push({ x, y, vx: (Math.random() - .5) * .6, vy: (Math.random() - .5) * .6, r: 10 + Math.random() * 8, hue: p.hue + Math.random() * 30 - 15, life: 1, decay: .012 + Math.random() * .01 });
     }
-    p.dist += d; p.hue += d * .15; p.x = e.clientX; p.y = e.clientY;
+    p.dist += d; p.hue += d * .15; p.x = ex; p.y = ey;
     if (p.dist > 160) { p.dist = 0; note(p.y, .5); }
   }
-  function up(e) {
-    const p = ptrs.get(e.pointerId); if (!p) return;
-    ptrs.delete(e.pointerId);
+  function up(id) {
+    const p = ptrs.get(id); if (!p) return;
+    ptrs.delete(id);
     // A quick tap pops a shape.
     if (performance.now() - p.t < 300 && p.dist < 20) shape(p.x, p.y, p.hue);
   }
@@ -91,6 +105,7 @@
     shapes.push({ x, y, hue, kind: kinds[Math.floor(Math.random() * kinds.length)], s: 0, max: 46 + Math.random() * 30, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .04, life: 1 });
   }
   function bloom() {
+    if (!ptrs.size) return;
     let sx = 0, sy = 0; ptrs.forEach(p => { sx += p.x; sy += p.y; });
     const x = sx / ptrs.size, y = sy / ptrs.size, hue = HUES[Math.floor(Math.random() * HUES.length)];
     for (let i = 0; i < 5; i++) rings.push({ x, y, r: 10 + i * 18, hue: hue + i * 25, a: 1, big: 1 });
@@ -102,6 +117,10 @@
   /* ---- drawing ---- */
   function loop(now) {
     raf = requestAnimationFrame(loop);
+    if (Math.abs(root.clientWidth - W) > 1 || Math.abs(root.clientHeight - H) > 1) size();
+    try { frame(now); } catch (err) { parts = []; rings = []; shapes = []; }
+  }
+  function frame(now) {
     now = now || performance.now(); const dt = Math.min(3, (now - (last || now)) / 16.67); last = now;
     bgHue += ((((bgTarget - bgHue) % 360) + 540) % 360 - 180) * .01 * dt; // ease around the color wheel
     paintBg(.12 * dt);
@@ -182,7 +201,9 @@
     open = true; root.hidden = false; root.classList.add('show');
     document.body.style.overflow = 'hidden';
     parts = []; rings = []; shapes = []; ptrs.clear();
+    window.scrollTo(0, 0);
     size(); holdEnd(); lockWake(); last = 0;
+    setTimeout(size, 50); setTimeout(size, 400);
     cancelAnimationFrame(raf); loop();
     setTimeout(() => root && root.classList.add('hint-off'), 3500);
   }

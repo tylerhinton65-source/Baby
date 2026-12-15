@@ -954,13 +954,16 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .fcat.dim{opacity:.45}
 
 /* ---------- Play mode (v2.48) ---------- */
-.playrow{display:flex;align-items:center;justify-content:center;gap:10px;margin:16px 0 6px}
-.playsq{width:54px;height:54px;border:0;padding:0;border-radius:17px;cursor:pointer;background:conic-gradient(from 200deg,#ff5d8f,#ffb23f,#5fd38d,#3fb6ff,#8a6bff,#ff5d8f);box-shadow:0 8px 20px -8px rgba(120,80,255,.6),inset 0 0 0 2px rgba(255,255,255,.35);display:grid;place-items:center;transition:transform .15s}
-.playsq:active{transform:scale(.92)}
-.pq-dots{display:grid;grid-template-columns:repeat(2,9px);gap:6px}
-.pq-dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 8px rgba(255,255,255,.8)}
-.pq-l{font-size:13px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--sub)}
-#playMode{position:fixed;inset:0;z-index:1000;background:#141032;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+.playrow{margin:12px 0 6px}
+.playsq{position:relative;display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:14px 18px;border:1px solid rgba(255,255,255,.35);border-radius:22px;cursor:pointer;overflow:hidden;color:#fff;text-align:left;font:inherit;background:linear-gradient(120deg,#ff5d8f,#ffb23f 25%,#5fd38d 50%,#3fb6ff 75%,#8a6bff);box-shadow:0 1px 0 rgba(255,255,255,.3) inset,0 10px 24px -10px rgba(120,80,255,.55);transition:transform .08s}
+.playsq::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(0,0,0,.08));pointer-events:none}
+.playsq:active{transform:scale(.98)}
+.pq-dots{display:grid;grid-template-columns:repeat(2,10px);gap:6px;flex:none;padding:10px;border-radius:15px;background:rgba(255,255,255,.22)}
+.pq-dots i{width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.8)}
+.pq-t{display:flex;flex-direction:column;gap:2px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.pq-t b{font-size:18px;font-weight:900}
+.pq-t small{font-size:13px;font-weight:700;opacity:.92}
+#playMode{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:1000;background:#141032;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 #playMode[hidden]{display:none}
 #playMode canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #playMode .pm-exit{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border:0;padding:0;background:rgba(255,255,255,.08);border-radius:50%;opacity:.35;transition:opacity .2s;touch-action:none}

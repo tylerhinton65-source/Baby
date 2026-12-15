@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.48'; // keep in sync with version.json
+const APP_VERSION = '2.49'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -716,7 +716,7 @@ function todayView(kid) {
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
   const topId = todays[0] && todays[0].id, fresh = S.lastTop && topId !== S.lastTop; S.lastTop = topId;
   html += `<section class="recent w-recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div>${otherNote(kid)}<div class="tl ${fresh ? 'fresh' : ''}" data-swipe="1">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Add</b> button below to add something.</p>'}</div>${todays.length ? '<p class="swipehint">Swipe right to log again · left to delete</p>' : ''}</section>`;
-  html += `<div class="playrow"><button class="playsq" data-act="play" aria-label="Play mode for ${esc(kid.name)}"><span class="pq-dots"><i></i><i></i><i></i><i></i></span></button><span class="pq-l">Play</span></div>`;
+  html += `<div class="playrow"><button class="playsq" data-act="play"><span class="pq-dots"><i></i><i></i><i></i><i></i></span><span class="pq-t"><b>Play mode</b><small>Colors for ${esc(kid.name)} to touch</small></span></button></div>`;
   return html;
 }
 
