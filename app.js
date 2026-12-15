@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.47'; // keep in sync with version.json
+const APP_VERSION = '2.48'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -716,6 +716,7 @@ function todayView(kid) {
   const todays = list.filter(e => e.start >= sod(now) || (e.type === 'sleep' && (!e.end || e.end >= sod(now)))).slice(-8).reverse();
   const topId = todays[0] && todays[0].id, fresh = S.lastTop && topId !== S.lastTop; S.lastTop = topId;
   html += `<section class="recent w-recent"><div class="sec-h"><h3>Recent</h3><button class="lnkbtn" data-act="tab" data-tab="history">See all ›</button></div>${otherNote(kid)}<div class="tl ${fresh ? 'fresh' : ''}" data-swipe="1">${todays.length ? todays.map(e => itemHtml(e, kid)).join('') : '<p class="muted small">Nothing logged yet today. Tap the <b>+ Add</b> button below to add something.</p>'}</div>${todays.length ? '<p class="swipehint">Swipe right to log again · left to delete</p>' : ''}</section>`;
+  html += `<div class="playrow"><button class="playsq" data-act="play" aria-label="Play mode for ${esc(kid.name)}"><span class="pq-dots"><i></i><i></i><i></i><i></i></span></button><span class="pq-l">Play</span></div>`;
   return html;
 }
 
@@ -943,6 +944,9 @@ function settingsView(kid) {
     <div class="field"><label>Talk back <span class="lh">when you dictate a chat command · softer in 3am mode</span></label><div class="seg">${[['off', 'Off'], ['answers', 'Answers'], ['all', 'Everything']].map(([x, l]) => `<button class="${vqTalk() === x ? 'on' : ''}" data-act="talk" data-v="${x}">${l}</button>`).join('')}</div></div></div>
   <div class="card">${hd('food', 'var(--c-food)', 'Foods', `<button class="hbtn" data-act="food-edit">+ Add food</button>`)}<p class="small muted" style="margin:-4px 0 10px">These show up when you log Food. Tap one to change it.</p>
     ${fs.length ? `<div class="flist">${fs.map(f => `<button class="frow" data-act="food-edit" data-id="${f.id}">${f.pouch ? `<span class="fic" style="color:${f.color}">${svgI('pouch')}</span>` : `<span class="fic food">${svgI('food')}</span>`}<span class="fn">${esc(f.name)}</span><span class="fc">${f.cal} cal</span><span class="chev">›</span></button>`).join('')}</div>` : '<p class="small muted">No foods yet.</p>'}</div>
+  <div class="card">${hd('kids', '#d65bd1', 'Play mode')}<p class="small muted" style="margin:-4px 0 10px">A full-screen color toy for ${esc(kid.name)}: every touch, swipe and scrunch makes colors, bursts and shapes. Silent, so your music keeps playing. Hold the 🔒 in the corner for 3 seconds to leave. Want soft chimes? Hold 🔇 for a second.</p>
+    <button class="btn block" data-act="play">Open Play mode</button>
+    <p class="note" style="margin:10px 2px 0"><b>Lock it in:</b> turn on Settings → Accessibility → Guided Access once. Then in Play mode, triple-click the side button and tap Start. He can't swipe out, pull down menus or press buttons until you triple-click again and use your passcode or Face ID.</p></div>
   <div class="card">${hd('cloud', 'var(--c-bath)', 'Backup')}<p class="small muted">Download everything as a file, or restore from one.</p>
     <div class="row"><button class="btn ghost sm" data-act="export">Export</button><label class="btn ghost sm">Import<input type="file" accept=".json,application/json" hidden data-change="import"></label></div></div>
   <div class="card">${hd('history', '#e43b2f', 'Start fresh')}<p class="small muted" style="margin:-4px 0 10px">Deletes every logged feed, diaper, sleep, pump and bath for all kids, on both phones once synced. Kids and foods stay.</p><button class="btn danger block" data-act="wipe-logs">Clear all logs</button></div>
@@ -1825,6 +1829,7 @@ const ACT = {
     SHEETS[lf ? lf.type : 'bottle'](null);
   },
   'feed-switch'(el) { const t = el.dataset.type; if (SH && SH.type === t) return; if (SH && SH.live && SH.rec && !SH.rec.end) return toast('Finish or discard the nursing feed first'); const from = SH && SH.from; SHEETS[t](null); if (from && SH) { SH.from = from; $('#sheetBack').hidden = false; } },
+  play() { if (window.SproutPlay) SproutPlay.open(); else toast('Play mode is still loading, try again'); },
   'go-settings'() { S.tab = 'settings'; LS.set('tab', S.tab); render(); },
   add(el) {
     const ty = el.dataset.type, from = SH && (SH.menu || SH.from);

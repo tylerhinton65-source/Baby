@@ -952,3 +952,24 @@ button.tday:active{background:rgba(0,0,0,.05)}
 .fcat{margin-bottom:8px}
 .fcat .svi{width:18px;height:18px;vertical-align:-3px}
 .fcat.dim{opacity:.45}
+
+/* ---------- Play mode (v2.48) ---------- */
+.playrow{display:flex;align-items:center;justify-content:center;gap:10px;margin:16px 0 6px}
+.playsq{width:54px;height:54px;border:0;padding:0;border-radius:17px;cursor:pointer;background:conic-gradient(from 200deg,#ff5d8f,#ffb23f,#5fd38d,#3fb6ff,#8a6bff,#ff5d8f);box-shadow:0 8px 20px -8px rgba(120,80,255,.6),inset 0 0 0 2px rgba(255,255,255,.35);display:grid;place-items:center;transition:transform .15s}
+.playsq:active{transform:scale(.92)}
+.pq-dots{display:grid;grid-template-columns:repeat(2,9px);gap:6px}
+.pq-dots i{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 0 8px rgba(255,255,255,.8)}
+.pq-l{font-size:13px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;color:var(--sub)}
+#playMode{position:fixed;inset:0;z-index:1000;background:#141032;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#playMode[hidden]{display:none}
+#playMode canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#playMode .pm-exit{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border:0;padding:0;background:rgba(255,255,255,.08);border-radius:50%;opacity:.35;transition:opacity .2s;touch-action:none}
+#playMode.holding .pm-exit{opacity:1}
+#playMode .pm-exit svg{position:absolute;inset:0;width:44px;height:44px;transform:rotate(-90deg)}
+#playMode .pm-exit circle{fill:none;stroke-width:3}
+#playMode .pm-trk{stroke:rgba(255,255,255,.15)}
+#playMode .pm-prog{stroke:#fff;stroke-linecap:round;stroke-dasharray:119.38;stroke-dashoffset:119.38}
+#playMode .pm-exit span{position:relative;font-size:17px;line-height:44px}
+#playMode .pm-snd{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.08);font-size:17px;opacity:.35;touch-action:none}
+#playMode .pm-hint{position:absolute;left:0;right:0;top:calc(66px + env(safe-area-inset-top));text-align:center;color:rgba(255,255,255,.75);font:800 14px system-ui;pointer-events:none;transition:opacity .8s}
+#playMode.hint-off .pm-hint{opacity:0}
