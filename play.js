@@ -18,7 +18,8 @@
     root.innerHTML = `<canvas></canvas>
       <button class="pm-exit" aria-label="Hold for 3 seconds to exit"><svg viewBox="0 0 44 44"><circle class="pm-trk" cx="22" cy="22" r="19"/><circle class="pm-prog" cx="22" cy="22" r="19"/></svg><span>🔒</span></button>
       <button class="pm-snd" aria-label="Sound">${sound ? '🔊' : '🔇'}</button>
-      <button class="pm-scn" aria-label="Hold to change scene">✨</button>
+      <button class="pm-scn" aria-label="Hold to pick a scene"><svg viewBox="0 0 44 44"><circle class="pm-trk" cx="22" cy="22" r="19"/><circle class="pm-prog2" cx="22" cy="22" r="19"/></svg><span class="pm-scn-ic">✨</span></button>
+      <div class="pm-menu" hidden><div class="pm-mbox"><div class="pm-mh"><b>Pick a scene</b><button class="pm-mx" aria-label="Close">✕</button></div><div class="pm-grid"></div></div></div>
       <div class="pm-name"></div>
       <div class="pm-hint">Hold 🔒 for 3 seconds to exit</div>`;
     document.body.appendChild(root);
@@ -31,14 +32,18 @@
       const el = document.elementFromPoint(x, y);
       if (el && el.closest('.pm-exit')) { if (isDown) { exitId = t; holdStart(); } return true; }
       if (el && el.closest('.pm-snd')) { if (isDown) { sndId = t; sndDown(); } return true; }
-      if (el && el.closest('.pm-scn')) { if (isDown) { sndId = t; clearTimeout(st); st = setTimeout(() => setScene(scIx + 1), 700); } return true; }
+      if (el && el.closest('.pm-menu')) {
+        if (isDown) { const tile = el.closest('[data-sc]'); if (tile) { setScene(+tile.dataset.sc); menuClose(); } else if (el.closest('.pm-mx') || !el.closest('.pm-mbox')) menuClose(); }
+        return true;
+      }
+      if (el && el.closest('.pm-scn')) { if (isDown) { scnId = t; scnHold(); } return true; }
       return false;
     };
-    let exitId = null, sndId = null;
+    let exitId = null, sndId = null, scnId = null;
     const tStart = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) { if (!onBtn(t.identifier, t.clientX, t.clientY, true)) down(t.identifier, t.clientX, t.clientY); } if (e.touches.length >= 3) bloom(); };
     const tMove = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); };
     const tEnd = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) {
-      if (t.identifier === exitId) { exitId = null; holdEnd(); } else if (t.identifier === sndId) { sndId = null; clearTimeout(st); } else up(t.identifier); } };
+      if (t.identifier === exitId) { exitId = null; holdEnd(); } else if (t.identifier === scnId) { scnId = null; scnRelease(); } else if (t.identifier === sndId) { sndId = null; clearTimeout(st); } else up(t.identifier); } };
     root.addEventListener('touchstart', tStart, { passive: false });
     root.addEventListener('touchmove', tMove, { passive: false });
     root.addEventListener('touchend', tEnd, { passive: false });
@@ -49,7 +54,7 @@
     let mDown = false;
     root.addEventListener('mousedown', e => { mDown = true; if (!onBtn('m', e.clientX, e.clientY, true)) down('m', e.clientX, e.clientY); });
     root.addEventListener('mousemove', e => { if (mDown) move('m', e.clientX, e.clientY); });
-    addEventListener('mouseup', () => { if (!mDown) return; mDown = false; if (exitId === 'm') { exitId = null; holdEnd(); } else if (sndId === 'm') { sndId = null; clearTimeout(st); } else up('m'); });
+    addEventListener('mouseup', () => { if (!mDown) return; mDown = false; if (exitId === 'm') { exitId = null; holdEnd(); } else if (scnId === 'm') { scnId = null; scnRelease(); } else if (sndId === 'm') { sndId = null; clearTimeout(st); } else up('m'); });
     addEventListener('resize', size);
     if (window.visualViewport) visualViewport.addEventListener('resize', size);
     document.addEventListener('visibilitychange', () => { if (!open) return; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { lockWake(); loop(); } });
@@ -150,7 +155,7 @@
     scIx = (i + SCENES.length) % SCENES.length;
     try { localStorage.setItem('play-scene', scene()); } catch (_) {}
     sceneInit();
-    const lb = root.querySelector('.pm-scn'); if (lb) lb.textContent = SCENES[scIx].ic;
+    const lb = root.querySelector('.pm-scn-ic'); if (lb) lb.textContent = SCENES[scIx].ic;
     const n = root.querySelector('.pm-name'); if (n) { n.textContent = SCENES[scIx].name; n.classList.remove('fade'); void n.offsetWidth; n.classList.add('fade'); }
   }
 
@@ -431,6 +436,24 @@
   function chord() { if (sound) [0, 2, 4].forEach((ix, i) => setTimeout(() => tone(SCALE[ix], .09, 1.4), i * 70)); }
 
   /* ---- exit hold ---- */
+  /* ---- scene menu: hold the bottom button 1.5s (ring fills) to unlock it ---- */
+  let scnT = null, menuT = null;
+  const RING = 2 * Math.PI * 19;
+  function scnHold() {
+    if (!root.querySelector('.pm-menu').hidden) return;
+    const t0 = performance.now(), prog = root.querySelector('.pm-prog2'); root.classList.add('scn-holding');
+    const step = () => { const f = Math.min(1, (performance.now() - t0) / 1500); prog.style.strokeDashoffset = RING * (1 - f); if (f >= 1) { scnRelease(); return menuOpen(); } scnT = requestAnimationFrame(step); };
+    step();
+  }
+  function scnRelease() { cancelAnimationFrame(scnT); scnT = null; if (!root) return; root.classList.remove('scn-holding'); root.querySelector('.pm-prog2').style.strokeDashoffset = RING; }
+  function menuOpen() {
+    const m = root.querySelector('.pm-menu');
+    m.querySelector('.pm-grid').innerHTML = SCENES.map((s, i) => `<button class="pm-tile${i === scIx ? ' on' : ''}" data-sc="${i}"><span>${s.ic}</span><b>${s.name}</b></button>`).join('');
+    m.hidden = false; ptrs.clear();
+    clearTimeout(menuT); menuT = setTimeout(menuClose, 10000); // closes itself if nobody picks
+  }
+  function menuClose() { clearTimeout(menuT); if (root) root.querySelector('.pm-menu').hidden = true; }
+
   function holdStart() {
     exitStart = performance.now(); root.classList.add('holding');
     const prog = root.querySelector('.pm-prog'), C = 2 * Math.PI * 19;
@@ -459,7 +482,7 @@
     setTimeout(() => root && root.classList.add('hint-off'), 3500);
   }
   function close() {
-    open = false; cancelAnimationFrame(raf); raf = 0; holdEnd();
+    open = false; cancelAnimationFrame(raf); raf = 0; holdEnd(); scnRelease(); menuClose();
     root.classList.remove('show', 'hint-off'); root.hidden = true; document.body.style.overflow = '';
     try { if (wake) wake.release(); } catch (_) {} wake = null;
     try { if (ac) { ac.close(); ac = null; } } catch (_) {}
