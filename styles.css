@@ -976,3 +976,7 @@ button.tday:active{background:rgba(0,0,0,.05)}
 #playMode .pm-snd{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.08);font-size:17px;opacity:.35;touch-action:none}
 #playMode .pm-hint{position:absolute;left:0;right:0;top:calc(66px + env(safe-area-inset-top));text-align:center;color:rgba(255,255,255,.75);font:800 14px system-ui;pointer-events:none;transition:opacity .8s}
 #playMode.hint-off .pm-hint{opacity:0}
+#playMode .pm-scn{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:44px;height:44px;border:0;border-radius:15px;background:rgba(255,255,255,.08);font-size:20px;opacity:.35;touch-action:none}
+#playMode .pm-name{position:absolute;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));text-align:center;color:#fff;font:900 18px system-ui;opacity:0;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+#playMode .pm-name.fade{animation:pmname 1.8s ease-out}
+@keyframes pmname{0%,40%{opacity:1}100%{opacity:0}}

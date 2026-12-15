@@ -18,6 +18,8 @@
     root.innerHTML = `<canvas></canvas>
       <button class="pm-exit" aria-label="Hold for 3 seconds to exit"><svg viewBox="0 0 44 44"><circle class="pm-trk" cx="22" cy="22" r="19"/><circle class="pm-prog" cx="22" cy="22" r="19"/></svg><span>🔒</span></button>
       <button class="pm-snd" aria-label="Sound">${sound ? '🔊' : '🔇'}</button>
+      <button class="pm-scn" aria-label="Hold to change scene">✨</button>
+      <div class="pm-name"></div>
       <div class="pm-hint">Hold 🔒 for 3 seconds to exit</div>`;
     document.body.appendChild(root);
     cv = root.querySelector('canvas'); cx = cv.getContext('2d');
@@ -29,6 +31,7 @@
       const el = document.elementFromPoint(x, y);
       if (el && el.closest('.pm-exit')) { if (isDown) { exitId = t; holdStart(); } return true; }
       if (el && el.closest('.pm-snd')) { if (isDown) { sndId = t; sndDown(); } return true; }
+      if (el && el.closest('.pm-scn')) { if (isDown) { sndId = t; clearTimeout(st); st = setTimeout(() => setScene(scIx + 1), 700); } return true; }
       return false;
     };
     let exitId = null, sndId = null;
@@ -70,11 +73,13 @@
   /* ---- touches ---- */
   function down(id, cx0, cy0) {
     const hue = HUES[hueIx++ % HUES.length] + (Math.random() * 20 - 10);
-    const p = { x: cx0, y: cy0, hue, t: performance.now(), dist: 0 };
+    const p = { x: cx0, y: cy0, hue, t: performance.now(), dist: 0, vx: 0, vy: 0 };
     ptrs.set(id, p);
-    burst(p.x, p.y, hue, 18);
-    rings.push({ x: p.x, y: p.y, r: 6, hue, a: 1 });
+    const sp = scene() === 'sparkle';
+    burst(p.x, p.y, hue, sp ? 18 : 7);
+    if (sp) rings.push({ x: p.x, y: p.y, r: 6, hue, a: 1 });
     note(p.y);
+    sceneDown(p);
   }
   function move(id, ex, ey) {
     const p = ptrs.get(id); if (!p) return;
@@ -82,16 +87,17 @@
     const steps = Math.max(1, Math.min(8, Math.floor(d / 6)));
     for (let i = 1; i <= steps; i++) {
       const x = p.x + dx * i / steps, y = p.y + dy * i / steps;
-      parts.push({ x, y, vx: (Math.random() - .5) * .6, vy: (Math.random() - .5) * .6, r: 10 + Math.random() * 8, hue: p.hue + Math.random() * 30 - 15, life: 1, decay: .012 + Math.random() * .01 });
+      parts.push({ x, y, vx: (Math.random() - .5) * .6, vy: (Math.random() - .5) * .6, r: (scene() === 'sparkle' ? 10 : 6) + Math.random() * 8, hue: p.hue + Math.random() * 30 - 15, life: 1, decay: .012 + Math.random() * .01 });
     }
-    p.dist += d; p.hue += d * .15; p.x = ex; p.y = ey;
+    p.dist += d; p.hue += d * .15; p.vx = dx; p.vy = dy; p.x = ex; p.y = ey;
+    sceneMove(p);
     if (p.dist > 160) { p.dist = 0; note(p.y, .5); }
   }
   function up(id) {
     const p = ptrs.get(id); if (!p) return;
     ptrs.delete(id);
     // A quick tap pops a shape.
-    if (performance.now() - p.t < 300 && p.dist < 20) shape(p.x, p.y, p.hue);
+    if (scene() === 'sparkle' && performance.now() - p.t < 300 && p.dist < 20) shape(p.x, p.y, p.hue);
   }
 
   function burst(x, y, hue, n) {
@@ -101,17 +107,260 @@
     }
   }
   function shape(x, y, hue) {
-    const kinds = ['star', 'heart', 'circle', 'flower'];
-    shapes.push({ x, y, hue, kind: kinds[Math.floor(Math.random() * kinds.length)], s: 0, max: 46 + Math.random() * 30, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .04, life: 1 });
+    const kinds = scene() === 'face' ? ['heart'] : ['star', 'heart', 'circle', 'flower'];
+    shapes.push({ x, y, hue, kind: kinds[Math.floor(Math.random() * kinds.length)], s: 0, max: scene() === 'face' ? 26 + Math.random() * 14 : 46 + Math.random() * 30, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .04, life: 1 });
   }
   function bloom() {
     if (!ptrs.size) return;
     let sx = 0, sy = 0; ptrs.forEach(p => { sx += p.x; sy += p.y; });
     const x = sx / ptrs.size, y = sy / ptrs.size, hue = HUES[Math.floor(Math.random() * HUES.length)];
-    for (let i = 0; i < 5; i++) rings.push({ x, y, r: 10 + i * 18, hue: hue + i * 25, a: 1, big: 1 });
-    burst(x, y, hue, 50);
-    bgTarget = hue; // the whole screen slowly takes on a new color
+    const sp = scene() === 'sparkle';
+    for (let i = 0; i < (sp ? 5 : 1); i++) rings.push({ x, y, r: 10 + i * 18, hue: hue + i * 25, a: sp ? 1 : .5, big: 1 });
+    burst(x, y, hue, sp ? 50 : 16);
+    if (scene() === 'sparkle') bgTarget = hue; // the whole screen slowly takes on a new color
+    sceneBloom(x, y);
     chord();
+  }
+
+
+  /* ================= scenes ================= */
+  const SCENES = [
+    { k: 'sparkle', ic: '✨', name: 'Sparkles', bg: null },
+    { k: 'ball', ic: '🔴', name: 'Bouncy ball', bg: 228 },
+    { k: 'face', ic: '🌞', name: 'Sunny', bg: 255 },
+    { k: 'bubbles', ic: '🫧', name: 'Bubbles', bg: 200 },
+    { k: 'jelly', ic: '🪼', name: 'Jellyfish', bg: 212 }
+  ];
+  let scIx = 0;
+  try { scIx = Math.max(0, SCENES.findIndex(s => s.k === localStorage.getItem('play-scene'))); } catch (_) {}
+  const scene = () => SCENES[scIx].k;
+  const TAU = Math.PI * 2, M = () => Math.min(W, H);
+  let ball, face, bubbles = [], jelly, babies = [], tSec = 0;
+
+  function sceneInit() {
+    const s = SCENES[scIx];
+    if (s.bg != null) bgTarget = s.bg;
+    ball = { x: W / 2, y: H * .45, vx: 2.5, vy: -1.5, r: M() * .17, hue: 0, rot: 0, sq: 0, sqA: 0 };
+    face = { x: W / 2, y: H * .44, R: M() * .33, lx: 0, ly: 0, blink: 0, nextBlink: 2, surp: 0, wob: 0, giggle: 0, rays: 0 };
+    bubbles = []; for (let i = 0; i < 9; i++) bubbles.push(newBubble(true));
+    jelly = { x: W / 2, y: H * .45, vx: 0, vy: 0, s: M() * .15, hue: 300, ph: 0, glow: 0, happy: 0, spin: 0, tx: W / 2, ty: H * .45, wander: 0 };
+    babies = [0, 1, 2].map(i => ({ x: W / 2 + (i - 1) * 40, y: H * .7, hue: 180 + i * 50, ph: i * 1.7 }));
+  }
+  function setScene(i) {
+    scIx = (i + SCENES.length) % SCENES.length;
+    try { localStorage.setItem('play-scene', scene()); } catch (_) {}
+    sceneInit();
+    const lb = root.querySelector('.pm-scn'); if (lb) lb.textContent = SCENES[scIx].ic;
+    const n = root.querySelector('.pm-name'); if (n) { n.textContent = SCENES[scIx].name; n.classList.remove('fade'); void n.offsetWidth; n.classList.add('fade'); }
+  }
+
+  /* --- touch hooks --- */
+  function sceneDown(p) {
+    const k = scene();
+    if (k === 'ball') { const dx = ball.x - p.x, dy = ball.y - p.y, d = Math.hypot(dx, dy) || 1; if (d < ball.r * 1.6) { const f = 9; ball.vx += dx / d * f; ball.vy += dy / d * f; ball.sq = 1; ball.sqA = Math.atan2(dy, dx); ball.hue += 40; note(p.y); } }
+    if (k === 'face') { if (Math.hypot(p.x - face.x, p.y - face.y) < face.R) { face.surp = 1; face.wob = 1; shape(p.x, p.y - 20, 340); } }
+    if (k === 'bubbles') popAt(p.x, p.y, 0);
+    if (k === 'jelly') { if (Math.hypot(p.x - jelly.x, p.y - jelly.y) < jelly.s * 1.3) tickleJelly(); }
+  }
+  function sceneMove(p) {
+    const k = scene();
+    if (k === 'ball') {
+      const dx = ball.x - p.x, dy = ball.y - p.y, d = Math.hypot(dx, dy) || 1, min = ball.r + 16;
+      if (d < min) { ball.x += dx / d * (min - d); ball.y += dy / d * (min - d); ball.vx += dx / d * 1.2 + p.vx * .35; ball.vy += dy / d * 1.2 + p.vy * .35; }
+    }
+    if (k === 'bubbles') popAt(p.x, p.y, 0);
+    if (k === 'jelly' && Math.hypot(p.x - jelly.x, p.y - jelly.y) < jelly.s * 1.1 && jelly.glow < .3) tickleJelly();
+  }
+  function sceneBloom(x, y) {
+    const k = scene();
+    if (k === 'ball') { const dx = ball.x - x, dy = ball.y - y, d = Math.hypot(dx, dy) || 1, f = d < ball.r * 3 ? 22 : 10; ball.vx += dx / d * f; ball.vy += dy / d * f; ball.sq = 1; ball.sqA = Math.atan2(dy, dx); ball.hue += 90; }
+    if (k === 'face') { face.giggle = 1.4; face.wob = 1.5; for (let i = 0; i < 3; i++) shape(face.x + (Math.random() - .5) * face.R * 2.4, face.y + (Math.random() - .5) * face.R * 2.4, 330 + Math.random() * 40); }
+    if (k === 'bubbles') { popAt(x, y, 170); for (let i = 0; i < 4; i++) bubbles.push(newBubble(false, x + (Math.random() - .5) * 80, y)); }
+    if (k === 'jelly') { tickleJelly(); jelly.spin = 1; jelly.hue += 60; }
+  }
+
+  /* --- ball --- */
+  function updBall(dt) {
+    const b = ball; b.r = M() * .17;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= Math.pow(.992, dt); b.vy *= Math.pow(.992, dt);
+    b.vy += .04 * dt; // a little bit of floaty gravity
+    let hit = false;
+    if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * .85; hit = 'x'; }
+    if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .85; hit = 'x'; }
+    if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * .85; hit = 'y'; }
+    if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * .8; if (Math.abs(b.vy) < .6) b.vy = 0; hit = Math.abs(b.vy) > 1.5 ? 'y' : false; }
+    if (hit) { const sp = Math.hypot(b.vx, b.vy); if (sp > 2.5) { b.sq = Math.min(1, sp / 12); b.sqA = hit === 'x' ? 0 : Math.PI / 2; b.hue += 25; burst(b.x + (hit === 'x' ? (b.vx > 0 ? -b.r : b.r) : 0), b.y + (hit === 'y' ? (b.vy > 0 ? -b.r : b.r) : 0), b.hue, 8); if (sp > 5) note(b.y, .5); } }
+    b.rot += b.vx * dt / b.r; b.sq *= Math.pow(.86, dt);
+  }
+  function drawBall() {
+    const b = ball, n = 6;
+    cx.save();
+    // soft shadow on the floor
+    const fl = H - 6, sh = Math.max(.2, 1 - (fl - b.y) / H);
+    cx.fillStyle = `rgba(0,0,0,${.25 * sh})`; cx.beginPath(); cx.ellipse(b.x, fl, b.r * sh, b.r * .16 * sh, 0, 0, TAU); cx.fill();
+    cx.translate(b.x, b.y); cx.rotate(b.sqA); cx.scale(1 - b.sq * .22, 1 + b.sq * .18); cx.rotate(-b.sqA);
+    cx.rotate(b.rot);
+    for (let i = 0; i < n; i++) {
+      cx.fillStyle = `hsl(${(b.hue + i * 60) % 360},88%,${night() ? 48 : 60}%)`;
+      cx.beginPath(); cx.moveTo(0, 0); cx.arc(0, 0, b.r, i * TAU / n, (i + 1) * TAU / n); cx.closePath(); cx.fill();
+    }
+    cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, b.r * .2, 0, TAU); cx.fill();
+    cx.rotate(-b.rot);
+    const g = cx.createRadialGradient(-b.r * .35, -b.r * .4, b.r * .05, 0, 0, b.r);
+    g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)');
+    cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, b.r, 0, TAU); cx.fill();
+    cx.restore();
+  }
+
+  /* --- sunny face --- */
+  function updFace(dt) {
+    const f = face; f.R = M() * .33; f.x = W / 2; f.y = H * .44;
+    let tx, ty;
+    if (ptrs.size) { let best = null, bd = 1e9; ptrs.forEach(p => { const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < bd) { bd = d; best = p; } }); tx = best.x; ty = best.y; }
+    else { tx = f.x + Math.cos(tSec * .5) * f.R; ty = f.y + Math.sin(tSec * .7) * f.R * .5; }
+    const ax = tx - f.x, ay = ty - f.y, ad = Math.hypot(ax, ay) || 1, m = Math.min(1, ad / f.R) * f.R * .07;
+    f.lx += (ax / ad * m - f.lx) * .2 * dt; f.ly += (ay / ad * m - f.ly) * .2 * dt;
+    f.nextBlink -= dt / 60; if (f.nextBlink <= 0) { f.blink = 1; f.nextBlink = 2 + Math.random() * 3; }
+    f.blink = Math.max(0, f.blink - .12 * dt); f.surp = Math.max(0, f.surp - .02 * dt); f.wob = Math.max(0, f.wob - .025 * dt); f.giggle = Math.max(0, f.giggle - .015 * dt);
+    f.rays += .004 * dt * (1 + f.giggle * 4);
+  }
+  function drawFace() {
+    const f = face, R = f.R, L = night() ? 50 : 62;
+    cx.save(); cx.translate(f.x, f.y);
+    const w = Math.sin(tSec * 18) * f.wob * .05, gs = Math.sin(tSec * 30) * f.giggle * .03;
+    cx.rotate(w); cx.scale(1 + gs, 1 - gs);
+    // rays
+    cx.save(); cx.rotate(f.rays);
+    cx.fillStyle = `hsl(40,95%,${L}%)`;
+    for (let i = 0; i < 12; i++) { cx.rotate(TAU / 12); cx.beginPath(); cx.ellipse(0, -R * 1.22, R * .1, R * .18, 0, 0, TAU); cx.fill(); }
+    cx.restore();
+    // head
+    const g = cx.createRadialGradient(-R * .3, -R * .35, R * .1, 0, 0, R);
+    g.addColorStop(0, `hsl(50,100%,${L + 18}%)`); g.addColorStop(1, `hsl(42,95%,${L + 2}%)`);
+    cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, R, 0, TAU); cx.fill();
+    // cheeks
+    cx.fillStyle = `hsla(350,90%,70%,${.45 + f.surp * .3 + f.giggle * .2})`;
+    [-1, 1].forEach(s => { cx.beginPath(); cx.ellipse(s * R * .55, R * .2, R * .15, R * .1, 0, 0, TAU); cx.fill(); });
+    // eyes
+    const ex = R * .32, ey = -R * .12, er = R * .16;
+    cx.strokeStyle = '#3a2a1a'; cx.lineCap = 'round'; cx.lineWidth = R * .055;
+    [-1, 1].forEach(s => {
+      cx.save(); cx.translate(s * ex, ey);
+      if (f.giggle > .2) { cx.beginPath(); cx.arc(0, er * .3, er * .6, Math.PI * 1.15, Math.PI * 1.85); cx.stroke(); }
+      else {
+        const open = 1 - f.blink;
+        cx.fillStyle = '#fff'; cx.beginPath(); cx.ellipse(0, 0, er, er * (1.1 + f.surp * .2) * Math.max(.08, open), 0, 0, TAU); cx.fill();
+        if (open > .3) {
+          cx.fillStyle = '#2b1d12'; cx.beginPath(); cx.arc(f.lx, f.ly, er * .55, 0, TAU); cx.fill();
+          cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(f.lx - er * .18, f.ly - er * .2, er * .17, 0, TAU); cx.fill();
+        }
+      }
+      cx.restore();
+    });
+    // mouth
+    cx.save(); cx.translate(0, R * .38);
+    if (f.surp > .25) { cx.fillStyle = '#8a2f2f'; cx.beginPath(); cx.ellipse(0, 0, R * .12 * f.surp + R * .04, R * .15 * f.surp + R * .05, 0, 0, TAU); cx.fill(); }
+    else if (f.giggle > .2) { cx.fillStyle = '#8a2f2f'; cx.beginPath(); cx.arc(0, -R * .05, R * .22, 0, Math.PI); cx.closePath(); cx.fill(); cx.fillStyle = '#ff8fa3'; cx.beginPath(); cx.arc(0, R * .1, R * .09, Math.PI, 0); cx.fill(); }
+    else { cx.beginPath(); cx.arc(0, -R * .12, R * .22, Math.PI * .2, Math.PI * .8); cx.stroke(); }
+    cx.restore(); cx.restore();
+  }
+
+  /* --- bubbles --- */
+  function newBubble(anywhere, x, y) {
+    const r = M() * (.07 + Math.random() * .08);
+    return { x: x != null ? x : r + Math.random() * (W - 2 * r), y: y != null ? y : anywhere ? Math.random() * H : H + r, r, vy: -(.5 + Math.random() * .8), ph: Math.random() * TAU, hue: HUES[Math.floor(Math.random() * HUES.length)], born: tSec };
+  }
+  function popAt(x, y, extra) {
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      if (tSec - b.born < .25) continue; // just-made bubbles can't pop instantly
+      if (Math.hypot(b.x - x, b.y - y) < b.r + extra) {
+        bubbles.splice(i, 1);
+        rings.push({ x: b.x, y: b.y, r: b.r * .8, hue: b.hue, a: 1 });
+        burst(b.x, b.y, b.hue, 14); note(b.y, .7);
+      }
+    }
+  }
+  function updBubbles(dt) {
+    for (let i = bubbles.length - 1; i >= 0; i--) { const b = bubbles[i]; b.y += b.vy * dt; b.x += Math.sin(tSec * 1.3 + b.ph) * .4 * dt; if (b.y < -b.r) bubbles.splice(i, 1); }
+    while (bubbles.length < 9) bubbles.push(newBubble(false));
+    if (bubbles.length > 18) bubbles.splice(0, bubbles.length - 18);
+  }
+  function drawBubbles() {
+    const L = night() ? 55 : 72, A = night() ? .6 : 1;
+    bubbles.forEach(b => {
+      const wb = Math.sin(tSec * 3 + b.ph) * .05;
+      cx.save(); cx.translate(b.x, b.y); cx.scale(1 + wb, 1 - wb);
+      const g = cx.createRadialGradient(0, 0, b.r * .6, 0, 0, b.r);
+      g.addColorStop(0, `hsla(${b.hue},90%,${L}%,${.06 * A})`); g.addColorStop(1, `hsla(${b.hue + 40},90%,${L}%,${.4 * A})`);
+      cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, b.r, 0, TAU); cx.fill();
+      cx.strokeStyle = `hsla(${b.hue},90%,${L + 10}%,${.75 * A})`; cx.lineWidth = 2.5; cx.stroke();
+      cx.fillStyle = `rgba(255,255,255,${.8 * A})`; cx.beginPath(); cx.ellipse(-b.r * .38, -b.r * .4, b.r * .17, b.r * .1, -.7, 0, TAU); cx.fill();
+      cx.beginPath(); cx.arc(-b.r * .12, -b.r * .58, b.r * .05, 0, TAU); cx.fill();
+      cx.restore();
+    });
+  }
+
+  /* --- jellyfish --- */
+  function tickleJelly() { jelly.glow = 1; jelly.happy = 1.2; jelly.hue += 25; for (let i = 0; i < 6; i++) parts.push({ x: jelly.x + (Math.random() - .5) * jelly.s, y: jelly.y - jelly.s * .3, vx: (Math.random() - .5) * .8, vy: -1 - Math.random() * 1.5, r: 5 + Math.random() * 5, hue: 190, life: 1, decay: .008 }); note(jelly.y); }
+  function updJelly(dt) {
+    const j = jelly; j.s = M() * .15;
+    if (ptrs.size) { let sx = 0, sy = 0; ptrs.forEach(p => { sx += p.x; sy += p.y; }); j.tx = sx / ptrs.size; j.ty = sy / ptrs.size + j.s * .6; }
+    else if ((j.wander -= dt / 60) <= 0) { j.wander = 3 + Math.random() * 3; j.tx = j.s + Math.random() * (W - 2 * j.s); j.ty = j.s + Math.random() * (H - 2.5 * j.s); }
+    const prev = j.ph; j.ph += dt / 60 * (ptrs.size ? 1.4 : .8);
+    if (Math.floor(prev) !== Math.floor(j.ph)) { // one swim stroke per pulse
+      const dx = j.tx - j.x, dy = j.ty - j.y, d = Math.hypot(dx, dy) || 1, f = Math.min(4, d / 60);
+      j.vx += dx / d * f; j.vy += dy / d * f - .4;
+    }
+    j.x += j.vx * dt; j.y += j.vy * dt; j.vx *= Math.pow(.96, dt); j.vy *= Math.pow(.96, dt); j.vy += .01 * dt;
+    j.x = Math.max(j.s, Math.min(W - j.s, j.x)); j.y = Math.max(j.s, Math.min(H - j.s * 1.6, j.y));
+    j.glow = Math.max(0, j.glow - .015 * dt); j.happy = Math.max(0, j.happy - .012 * dt); j.spin = Math.max(0, j.spin - .016 * dt);
+    babies.forEach((b, i) => { const tx = j.x + Math.cos(tSec * .8 + i * 2.1) * j.s * 2.2, ty = j.y + j.s * .8 + Math.sin(tSec * 1.1 + i * 2.1) * j.s; b.x += (tx - b.x) * .02 * dt; b.y += (ty - b.y) * .02 * dt; });
+    if (Math.random() < .05 * dt) parts.push({ x: Math.random() * W, y: H + 10, vx: 0, vy: -.6 - Math.random(), r: 3 + Math.random() * 4, hue: 195, life: 1, decay: .004 });
+  }
+  function drawJellyAt(x, y, s, hue, ph, glow, happy, rot) {
+    const L = night() ? 52 : 70, pulse = Math.sin(ph * TAU), bw = s * (1 + pulse * .08), bh = s * (.85 - pulse * .08);
+    cx.save(); cx.translate(x, y); cx.rotate(rot || 0);
+    // tentacles
+    cx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const tx0 = (i - 2) * bw * .32; cx.strokeStyle = `hsla(${hue + i * 12},85%,${L}%,.75)`; cx.lineWidth = s * (i % 2 ? .06 : .09);
+      cx.beginPath(); cx.moveTo(tx0, bh * .05);
+      for (let k = 1; k <= 8; k++) { const yy = bh * .05 + k * s * .16, xx = tx0 + Math.sin(tSec * 3 - k * .7 + i) * s * .1 * (k / 8 + .3); cx.lineTo(xx, yy); }
+      cx.stroke();
+    }
+    // glow
+    if (glow > 0) { cx.fillStyle = `hsla(${hue},100%,75%,${glow * .35})`; cx.beginPath(); cx.arc(0, -bh * .3, s * 1.4, 0, TAU); cx.fill(); }
+    // bell
+    const g = cx.createLinearGradient(0, -bh, 0, bh * .2);
+    g.addColorStop(0, `hsla(${hue},90%,${L + 12}%,.97)`); g.addColorStop(1, `hsla(${hue + 30},90%,${L}%,.92)`);
+    cx.fillStyle = g; cx.beginPath(); cx.moveTo(-bw, 0);
+    cx.bezierCurveTo(-bw, -bh * 1.35, bw, -bh * 1.35, bw, 0);
+    for (let i = 0; i < 5; i++) { const x1 = bw - (i + .5) * bw * .4, x2 = bw - (i + 1) * bw * .4; cx.quadraticCurveTo(x1, bh * .22, x2, 0); }
+    cx.closePath(); cx.fill();
+    cx.fillStyle = 'rgba(255,255,255,.35)'; cx.beginPath(); cx.ellipse(-bw * .45, -bh * .62, bw * .18, bh * .12, -.6, 0, TAU); cx.fill();
+    // face
+    const ey = -bh * .32, ex = bw * .3, er = s * .075;
+    cx.fillStyle = '#2b1d3a'; cx.strokeStyle = '#2b1d3a'; cx.lineWidth = s * .045;
+    if (happy > .2) [-1, 1].forEach(sd => { cx.beginPath(); cx.arc(sd * ex, ey + er * .5, er, Math.PI * 1.1, Math.PI * 1.9); cx.stroke(); });
+    else [-1, 1].forEach(sd => { cx.beginPath(); cx.arc(sd * ex, ey, er, 0, TAU); cx.fill(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(sd * ex - er * .3, ey - er * .35, er * .35, 0, TAU); cx.fill(); cx.fillStyle = '#2b1d3a'; });
+    cx.fillStyle = 'hsla(345,95%,72%,.7)'; [-1, 1].forEach(sd => { cx.beginPath(); cx.ellipse(sd * ex * 1.55, ey + er * 1.6, er * 1.2, er * .7, 0, 0, TAU); cx.fill(); });
+    cx.beginPath(); if (happy > .2) { cx.fillStyle = '#8a2f4f'; cx.arc(0, ey + er * 1.4, er * 1.1, 0, Math.PI); cx.fill(); } else { cx.arc(0, ey + er * .9, er * 1, Math.PI * .15, Math.PI * .85); cx.stroke(); }
+    cx.restore();
+  }
+  function drawJelly() {
+    babies.forEach(b => drawJellyAt(b.x, b.y, jelly.s * .38, b.hue, tSec * .9 + b.ph, 0, jelly.happy, Math.sin(tSec + b.ph) * .15));
+    const j = jelly, tilt = Math.max(-.35, Math.min(.35, j.vx * .06));
+    drawJellyAt(j.x, j.y, j.s, j.hue, j.ph, j.glow, j.happy, tilt + (1 - j.spin) * 0 + (j.spin > 0 ? (1 - j.spin) * TAU : 0));
+  }
+
+  function sceneFrame(dt) {
+    tSec += dt / 60;
+    const k = scene(); cx.globalCompositeOperation = 'source-over'; cx.shadowBlur = 0;
+    if (k === 'ball') { updBall(dt); drawBall(); }
+    else if (k === 'face') { updFace(dt); drawFace(); }
+    else if (k === 'bubbles') { updBubbles(dt); drawBubbles(); }
+    else if (k === 'jelly') { updJelly(dt); drawJelly(); }
   }
 
   /* ---- drawing ---- */
@@ -123,7 +372,7 @@
   function frame(now) {
     now = now || performance.now(); const dt = Math.min(3, (now - (last || now)) / 16.67); last = now;
     bgHue += ((((bgTarget - bgHue) % 360) + 540) % 360 - 180) * .01 * dt; // ease around the color wheel
-    paintBg(.12 * dt);
+    paintBg(Math.min(1, (scene() === 'sparkle' ? .12 : .3) * dt)); // themed scenes stay crisp
     cx.globalCompositeOperation = 'lighter';
     const L = night() ? 45 : 60, glow = night() ? .55 : 1;
     if (parts.length > 900) parts.splice(0, parts.length - 900);
@@ -140,13 +389,14 @@
       cx.strokeStyle = `hsla(${o.hue},90%,${L + 5}%,${o.a * glow})`; cx.lineWidth = o.big ? 6 : 4;
       cx.beginPath(); cx.arc(o.x, o.y, o.r, 0, 6.283); cx.stroke();
     }
+    sceneFrame(dt);
     cx.globalCompositeOperation = 'source-over';
     for (let i = shapes.length - 1; i >= 0; i--) {
       const s = shapes[i]; s.s += (s.max - s.s) * .12 * dt; s.rot += s.vr * dt; s.life -= .008 * dt; s.y -= .25 * dt;
       if (s.life <= 0) { shapes.splice(i, 1); continue; }
       cx.save(); cx.translate(s.x, s.y); cx.rotate(s.rot);
       cx.fillStyle = `hsla(${s.hue},90%,${L - 5}%,${Math.min(1, s.life * 1.5) * .9 * glow})`; cx.shadowColor = `hsla(${s.hue},100%,${L}%,.8)`; cx.shadowBlur = 24;
-      path(s.kind, s.s); cx.fill(); cx.restore();
+      path(s.kind, s.s); cx.fill(); cx.restore(); cx.shadowBlur = 0;
     }
     // Idle sparkle so the screen still feels alive between touches.
     if (Math.random() < .04 * dt) parts.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: -.2, r: 6 + Math.random() * 6, hue: bgHue + 120 + Math.random() * 60, life: 1, decay: .008 });
@@ -204,6 +454,7 @@
     window.scrollTo(0, 0);
     size(); holdEnd(); lockWake(); last = 0;
     setTimeout(size, 50); setTimeout(size, 400);
+    setScene(scIx);
     cancelAnimationFrame(raf); loop();
     setTimeout(() => root && root.classList.add('hint-off'), 3500);
   }
