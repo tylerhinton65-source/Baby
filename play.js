@@ -501,8 +501,10 @@
 
   let peek;
   function peekInit() { peek = { ix: Math.floor(Math.random() * PEEK.length), cov: 1, tgt: 1, out: 0, pop: 0, wig: 0, hue: pick(HUES), swap: false, blink: 0, nb: 2 }; }
+  const hideBtn = () => ({ x: 46, y: H - 52, r: 30 });
   function peekTap(p) {
-    const k = peek;
+    const k = peek, hb = hideBtn();
+    if (Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 10) { if (k.tgt === 0 || k.cov < .9) { k.tgt = 1; k.out = 0; k.hidePress = 1; blip(2); } return; }
     if (k.tgt === 1 && k.cov > .8) { k.tgt = 0; k.out = 3.2; k.pop = 1; k.swap = true; say('peekaboo!'); if (!speaks()) chord(); burst(W / 2, H * .45, k.hue, 10); }
     else if (k.tgt === 0) { k.wig = 1; k.out = Math.max(k.out, 1.5); blip(yNote(p.y)); }
   }
@@ -514,6 +516,13 @@
     if ((k.nb -= dt / 60) <= 0) { k.blink = 1; k.nb = 1.8 + Math.random() * 2.5; } k.blink = Math.max(0, k.blink - .09 * dt);
   }
   function drawPeek() {
+    { const hb = hideBtn(), k0 = peek, on = k0.tgt === 0 || k0.cov < .9; k0.hidePress = Math.max(0, (k0.hidePress || 0) - .05);
+      cx.save(); cx.translate(hb.x, hb.y); const sc = 1 - k0.hidePress * .12; cx.scale(sc, sc); cx.globalAlpha = on ? .95 : .35;
+      cx.fillStyle = `hsl(${k0.hue},70%,${night() ? 40 : 58}%)`; cx.beginPath(); cx.arc(0, 0, hb.r, 0, TAU); cx.fill();
+      cx.strokeStyle = 'rgba(255,255,255,.7)'; cx.lineWidth = 2.5; cx.stroke();
+      cx.fillStyle = '#fff'; rr(-hb.r * .5, -hb.r * .45, hb.r, hb.r * .75, hb.r * .18); cx.fill();
+      cx.fillStyle = `hsl(${k0.hue},70%,${night() ? 40 : 58}%)`; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { cx.beginPath(); cx.arc(-hb.r * .3 + i * hb.r * .3, -hb.r * .25 + j * hb.r * .32, hb.r * .07, 0, TAU); cx.fill(); }
+      cx.fillStyle = '#fff'; cx.font = `800 ${Math.round(hb.r * .42)}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('hide', 0, hb.r * .62); cx.restore(); }
     const k = peek, cxp = W / 2, cyp = H * .45, sz = M() * .42;
     const bounce = 1 + Math.sin((1 - k.pop) * Math.PI) * .22 * (k.pop > 0 ? 1 : 0);
     cx.save(); cx.translate(cxp, cyp); cx.rotate(Math.sin(tSec * 24) * .12 * k.wig + Math.sin(tSec * 1.6) * .04); cx.scale(bounce, bounce); if (night()) cx.globalAlpha = .88;
@@ -539,12 +548,13 @@
 
   /* --- pond: our own duck, frog, turtle and swan; they swim to wherever you tap --- */
   const POND = ['duck', 'frog', 'turtle', 'swan'];
-  let pond = [], pondT = null;
+  let pond = [], pondT = null, pads = [];
   const pondSz = () => M() * .24;
-  function pondInit() { pondT = null; pond = POND.map((t, i) => ({ t, i, x: W * (.2 + .2 * i), y: H * (.3 + .17 * (i % 3)), vx: 0, vy: 0, head: Math.random() * TAU, z: 0, vz: 0, spin: 0, ph: Math.random() * TAU, face: 1, happy: 0, goal: null, gt: 0, mode: 'swim', offT: 0 })); pond.nextLeave = rnd(8, 14); }
+  function pondInit() { pondT = null; pads = []; for (let i = 0; i < 7; i++) pads.push({ x: rnd(.08, .92), y: rnd(.18, .95), s: rnd(.75, 1.25), rot: Math.random() * TAU, flower: Math.random() < .5, hue: pick([330, 345, 300, 50]), bob: 0, ph: Math.random() * TAU }); pond = [...POND, 'duck', 'frog'].map((t, i) => ({ t, i, x: W * (.15 + .14 * i), y: H * (.3 + .15 * (i % 4)), vx: 0, vy: 0, head: Math.random() * TAU, z: 0, vz: 0, spin: 0, ph: Math.random() * TAU, face: 1, happy: 0, goal: null, gt: 0, mode: 'swim', offT: 0 })); pond.nextLeave = rnd(2, 4); }
   function pondTap(x, y, big) {
     const sz = pondSz(); let hit = false;
     pond.forEach(c => { if (c.mode !== 'off' && Math.hypot(c.x - x, c.y - c.z - sz * .15 - y) < sz * (big ? 2.5 : .6)) { if (c.z < 5) c.vz = big ? 7 : 6; c.spin = 1; c.happy = 1; blip(c.i * 2 + 1); hit = true; } });
+    pads.forEach(pd => { if (Math.hypot(pd.x * W - x, pd.y * H - y) < sz * .45 * pd.s) { pd.bob = 1; hit = hit || false; } });
     if (!hit) {
       rings.push({ x, y, r: 8, hue: 195, a: .6 }); rings.push({ x, y, r: 1, hue: 195, a: .45 });
       const here = pond.filter(c => c.mode !== 'off');
@@ -560,13 +570,15 @@
     else { c.x = rnd(.2, .8) * W; c.y = -sz * .2; c.head = Math.PI / 2 + rnd(-.4, .4); }
     c.vx = Math.cos(c.head) * 1.2; c.vy = Math.sin(c.head) * 1.2; c.mode = 'enter';
   }
+  let pdt = 1;
   function updPond(dt) {
+    pdt = dt;
     const sz = pondSz(), inside = c => c.x > sz * .5 && c.x < W - sz * .5 && c.y > sz * 1.3 && c.y < H - sz * .3;
     // every so often one critter heads off screen (keeping at least two around)
     if ((pond.nextLeave -= dt / 60) <= 0) {
-      pond.nextLeave = rnd(9, 18);
+      pond.nextLeave = rnd(2.5, 5.5);
       const swimmers = pond.filter(c => c.mode === 'swim' && !c.goal);
-      if (pond.filter(c => c.mode !== 'off').length > 2 && swimmers.length) { const c = pick(swimmers); c.mode = 'leave'; const ex = c.x < W / 2 ? -1 : 1; c.head = ex < 0 ? Math.PI + rnd(-.3, .3) : rnd(-.3, .3); }
+      if (pond.filter(c => c.mode !== 'off').length > 3 && swimmers.length) { const c = pick(swimmers); c.mode = 'leave'; const ex = c.x < W / 2 ? -1 : 1; c.head = ex < 0 ? Math.PI + rnd(-.3, .3) : rnd(-.3, .3); }
     }
     pond.forEach(c => {
       if (c.mode === 'off') { if ((c.offT -= dt / 60) <= 0) pondEnter(c); return; }
@@ -585,7 +597,7 @@
         if (c.x < sz * .5) { c.x = sz * .5; c.head = rnd(-.6, .6); } if (c.x > W - sz * .5) { c.x = W - sz * .5; c.head = Math.PI + rnd(-.6, .6); }
         if (c.y < sz * 1.3) { c.y = sz * 1.3; c.head = Math.PI / 2 + rnd(-.6, .6); } if (c.y > H - sz * .3) { c.y = H - sz * .3; c.head = -Math.PI / 2 + rnd(-.6, .6); }
       }
-      if (c.mode === 'leave' && (c.x < -sz * 1.2 || c.x > W + sz * 1.2 || c.y < -sz || c.y > H + sz * 1.2)) { c.mode = 'off'; c.goal = null; c.offT = rnd(2.5, 7); return; }
+      if (c.mode === 'leave' && (c.x < -sz * 1.2 || c.x > W + sz * 1.2 || c.y < -sz || c.y > H + sz * 1.2)) { c.mode = 'off'; c.goal = null; c.offT = rnd(1, 3.5); return; }
       if (Math.abs(c.vx) > .15) c.face = c.vx > 0 ? 1 : -1;
       if (Math.hypot(c.vx, c.vy) > .8 && Math.random() < .08 * dt) rings.push({ x: c.x - c.face * sz * .35, y: c.y + sz * .05, r: 3, hue: 195, a: .3 });
       c.vz -= .3 * dt; c.z += c.vz * dt;
@@ -641,6 +653,15 @@
     cx.strokeStyle = `hsla(190,70%,${night() ? 30 : 55}%,.22)`; cx.lineWidth = 3;
     for (let r = 1; r < 7; r++) { const yy = H * r / 7; cx.beginPath(); for (let x = 0; x <= W + 20; x += 20) cx.lineTo(x, yy + Math.sin(x * .02 + tSec * 1.2 + r) * 6); cx.stroke(); }
     const sz = pondSz();
+    pads.forEach(pd => {
+      pd.bob = Math.max(0, pd.bob - .02 * pdt);
+      const x = pd.x * W + Math.sin(tSec * .3 + pd.ph) * 6, y = pd.y * H + Math.cos(tSec * .25 + pd.ph) * 4, r = sz * .42 * pd.s * (1 + Math.sin(pd.bob * 12) * .06 * pd.bob);
+      cx.save(); cx.translate(x, y); cx.scale(1, .55); cx.rotate(pd.rot + Math.sin(tSec * .2 + pd.ph) * .15);
+      cx.fillStyle = `hsl(125,45%,${night() ? 18 : 34}%)`; cx.beginPath(); cx.moveTo(0, 0); cx.arc(0, 0, r, .3, TAU - .05); cx.closePath(); cx.fill();
+      cx.strokeStyle = `hsl(120,40%,${night() ? 24 : 44}%)`; cx.lineWidth = 2; for (let i = 0; i < 6; i++) { const a = .5 + i * 1; cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(Math.cos(a) * r * .85, Math.sin(a) * r * .85); cx.stroke(); }
+      cx.restore();
+      if (pd.flower) { const L = night() ? 55 : 75; cx.save(); cx.translate(x - r * .15, y - r * .2); for (let i = 0; i < 8; i++) { cx.rotate(TAU / 8); cx.fillStyle = `hsl(${pd.hue},75%,${L - (i % 2) * 8}%)`; cx.beginPath(); cx.ellipse(r * .16, 0, r * .17, r * .07, 0, 0, TAU); cx.fill(); } cx.fillStyle = `hsl(48,95%,${L - 10}%)`; cx.beginPath(); cx.arc(0, 0, r * .07, 0, TAU); cx.fill(); cx.restore(); }
+    });
     pond.filter(c => c.mode !== 'off').sort((a, b) => a.y - b.y).forEach(c => {
       const bob = Math.sin(tSec * 2 + c.ph) * sz * .03;
       cx.strokeStyle = `hsla(190,80%,${night() ? 45 : 75}%,.35)`; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(c.x, c.y + sz * .06, sz * .45 * (1 - Math.min(.5, c.z / 160)), sz * .08, 0, 0, TAU); cx.stroke();
