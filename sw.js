@@ -1,6 +1,6 @@
 // Bump VERSION on every change (and version.json + APP_VERSION in app.js).
-const VERSION = 'baby-v64';
-const FILES = ['./', 'index.html', 'styles.css?v=2.55', 'app.js?v=2.55', 'play.js?v=2.55', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'baby-v66';
+const FILES = ['./', 'index.html', 'styles.css?v=2.56', 'app.js?v=2.56', 'play.js?v=2.56', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
