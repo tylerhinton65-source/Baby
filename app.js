@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.51'; // keep in sync with version.json
+const APP_VERSION = '2.52'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -2195,16 +2195,29 @@ async function autoUpdateCheck() {
 }
 
 // iOS home-screen bug: closing the keyboard can leave the page shifted up, so the
-// fixed bottom bar gets stuck mid-screen. Once no field is focused, snap it back.
-function fixViewport() {
-  const a = document.activeElement;
-  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-  window.scrollTo(window.scrollX, window.scrollY);
+// fixed bottom bar gets stuck mid-screen. Once no field is focused, nudge the page so
+// iOS re-measures, then check where the bar really sits and pin it to the true bottom.
+let tabShift = 0;
+function fieldFocused() { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+function pinTabs() {
   const t = $('#tabs'); if (!t) return;
-  t.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { t.style.transform = ''; });
+  if (fieldFocused()) return;
+  const vv = window.visualViewport, visBottom = vv ? vv.offsetTop + vv.height : innerHeight;
+  const base = t.getBoundingClientRect().bottom - tabShift; // where the bar would be with no correction
+  const gap = Math.round(visBottom - base);
+  const want = Math.abs(gap) > 2 ? gap : 0;
+  if (want !== tabShift) { tabShift = want; t.style.transform = want ? `translateY(${want}px)` : ''; }
 }
-document.addEventListener('focusout', () => { setTimeout(fixViewport, 60); setTimeout(fixViewport, 350); });
-if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (visualViewport.height > innerHeight * 0.85) setTimeout(fixViewport, 60); });
+function fixViewport() {
+  if (fieldFocused()) return;
+  const y = window.scrollY;
+  window.scrollTo(window.scrollX, y + 1); window.scrollTo(window.scrollX, y);
+  requestAnimationFrame(pinTabs); setTimeout(pinTabs, 250);
+}
+document.addEventListener('focusout', () => { setTimeout(fixViewport, 60); setTimeout(fixViewport, 350); setTimeout(fixViewport, 800); });
+if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(fixViewport, 60)); visualViewport.addEventListener('scroll', () => requestAnimationFrame(pinTabs)); }
+addEventListener('scroll', () => { if (tabShift) requestAnimationFrame(pinTabs); }, { passive: true });
+let pinT = 0; document.addEventListener('touchstart', () => { const n = Date.now(); if (n - pinT > 500) { pinT = n; requestAnimationFrame(pinTabs); } }, { passive: true });
 addEventListener('pageshow', fixViewport);
 setInterval(() => { if (themePref() === 'auto') applyTheme(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });

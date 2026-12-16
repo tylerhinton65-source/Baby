@@ -39,10 +39,10 @@
       if (el && el.closest('.pm-scn')) { if (isDown) { scnId = t; scnHold(); } return true; }
       return false;
     };
-    let exitId = null, sndId = null, scnId = null;
-    const tStart = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) { if (!onBtn(t.identifier, t.clientX, t.clientY, true)) down(t.identifier, t.clientX, t.clientY); } if (e.touches.length >= 3) bloom(); };
+    let exitId = null, sndId = null, scnId = null, bloomArmed = true, lastBloom = 0;
+    const tStart = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) { if (!onBtn(t.identifier, t.clientX, t.clientY, true)) down(t.identifier, t.clientX, t.clientY); } if (e.touches.length >= 3 && bloomArmed && performance.now() - lastBloom > 1500) { bloomArmed = false; lastBloom = performance.now(); bloom(); } };
     const tMove = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); };
-    const tEnd = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) {
+    const tEnd = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); if (e.touches.length < 2) bloomArmed = true; for (const t of e.changedTouches) {
       if (t.identifier === exitId) { exitId = null; holdEnd(); } else if (t.identifier === scnId) { scnId = null; scnRelease(); } else if (t.identifier === sndId) { sndId = null; clearTimeout(st); } else up(t.identifier); } };
     root.addEventListener('touchstart', tStart, { passive: false });
     root.addEventListener('touchmove', tMove, { passive: false });
@@ -76,20 +76,24 @@
   }
 
   /* ---- touches ---- */
+  // With lots of fingers down, each one makes less, so a full-hand smoosh stays calm.
+  const crowd = () => ptrs.size <= 1 ? 1 : ptrs.size === 2 ? .6 : .3;
+  const CAP = 320; // most glowing dots on screen at once
+  const room = () => Math.max(0, CAP - parts.length);
   function down(id, cx0, cy0) {
     const hue = HUES[hueIx++ % HUES.length] + (Math.random() * 20 - 10);
     const p = { x: cx0, y: cy0, hue, t: performance.now(), dist: 0, vx: 0, vy: 0 };
     ptrs.set(id, p);
     const sp = scene() === 'sparkle';
-    burst(p.x, p.y, hue, sp ? 18 : 7);
-    if (sp) rings.push({ x: p.x, y: p.y, r: 6, hue, a: 1 });
-    note(p.y);
+    burst(p.x, p.y, hue, Math.round((sp ? 12 : 6) * crowd()));
+    if (sp && ptrs.size <= 2) rings.push({ x: p.x, y: p.y, r: 6, hue, a: 1 });
+    if (ptrs.size <= 2) note(p.y);
     sceneDown(p);
   }
   function move(id, ex, ey) {
     const p = ptrs.get(id); if (!p) return;
     const dx = ex - p.x, dy = ey - p.y, d = Math.hypot(dx, dy);
-    const steps = Math.max(1, Math.min(8, Math.floor(d / 6)));
+    const steps = Math.min(room(), Math.max(1, Math.min(6, Math.floor(d * crowd() / 9))));
     for (let i = 1; i <= steps; i++) {
       const x = p.x + dx * i / steps, y = p.y + dy * i / steps;
       parts.push({ x, y, vx: (Math.random() - .5) * .6, vy: (Math.random() - .5) * .6, r: (scene() === 'sparkle' ? 10 : 6) + Math.random() * 8, hue: p.hue + Math.random() * 30 - 15, life: 1, decay: .012 + Math.random() * .01 });
@@ -102,12 +106,13 @@
     const p = ptrs.get(id); if (!p) return;
     ptrs.delete(id);
     // A quick tap pops a shape.
-    if (scene() === 'sparkle' && performance.now() - p.t < 300 && p.dist < 20) shape(p.x, p.y, p.hue);
+    if (scene() === 'sparkle' && shapes.length < 4 && performance.now() - p.t < 300 && p.dist < 20) shape(p.x, p.y, p.hue);
   }
 
   function burst(x, y, hue, n) {
+    n = Math.min(n, room());
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 4;
+      const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 3;
       parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 4 + Math.random() * 6, hue: hue + Math.random() * 40 - 20, life: 1, decay: .015 + Math.random() * .015 });
     }
   }
@@ -120,8 +125,8 @@
     let sx = 0, sy = 0; ptrs.forEach(p => { sx += p.x; sy += p.y; });
     const x = sx / ptrs.size, y = sy / ptrs.size, hue = HUES[Math.floor(Math.random() * HUES.length)];
     const sp = scene() === 'sparkle';
-    for (let i = 0; i < (sp ? 5 : 1); i++) rings.push({ x, y, r: 10 + i * 18, hue: hue + i * 25, a: sp ? 1 : .5, big: 1 });
-    burst(x, y, hue, sp ? 50 : 16);
+    for (let i = 0; i < (sp ? 2 : 1); i++) rings.push({ x, y, r: 10 + i * 22, hue: hue + i * 25, a: sp ? .8 : .45, big: 1 });
+    burst(x, y, hue, sp ? 18 : 8);
     if (scene() === 'sparkle') bgTarget = hue; // the whole screen slowly takes on a new color
     sceneBloom(x, y);
     chord();
@@ -178,9 +183,9 @@
   }
   function sceneBloom(x, y) {
     const k = scene();
-    if (k === 'ball') { const dx = ball.x - x, dy = ball.y - y, d = Math.hypot(dx, dy) || 1, f = d < ball.r * 3 ? 22 : 10; ball.vx += dx / d * f; ball.vy += dy / d * f; ball.sq = 1; ball.sqA = Math.atan2(dy, dx); ball.hue += 90; }
-    if (k === 'face') { face.giggle = 1.4; face.wob = 1.5; for (let i = 0; i < 3; i++) shape(face.x + (Math.random() - .5) * face.R * 2.4, face.y + (Math.random() - .5) * face.R * 2.4, 330 + Math.random() * 40); }
-    if (k === 'bubbles') { popAt(x, y, 170); for (let i = 0; i < 4; i++) bubbles.push(newBubble(false, x + (Math.random() - .5) * 80, y)); }
+    if (k === 'ball') { const dx = ball.x - x, dy = ball.y - y, d = Math.hypot(dx, dy) || 1, f = d < ball.r * 3 ? 12 : 6; ball.vx += dx / d * f; ball.vy += dy / d * f; ball.sq = 1; ball.sqA = Math.atan2(dy, dx); ball.hue += 90; }
+    if (k === 'face') { face.giggle = 1.4; face.wob = 1.5; for (let i = 0; i < 1; i++) shape(face.x + (Math.random() - .5) * face.R * 2.4, face.y + (Math.random() - .5) * face.R * 2.4, 330 + Math.random() * 40); }
+    if (k === 'bubbles') { popAt(x, y, 170); for (let i = 0; i < 2; i++) bubbles.push(newBubble(false, x + (Math.random() - .5) * 80, y)); }
     if (k === 'jelly') { tickleJelly(); jelly.spin = 1; jelly.hue += 60; }
   }
 
@@ -282,7 +287,7 @@
       if (Math.hypot(b.x - x, b.y - y) < b.r + extra) {
         bubbles.splice(i, 1);
         rings.push({ x: b.x, y: b.y, r: b.r * .8, hue: b.hue, a: 1 });
-        burst(b.x, b.y, b.hue, 14); note(b.y, .7);
+        burst(b.x, b.y, b.hue, 9); note(b.y, .7);
       }
     }
   }
@@ -307,7 +312,7 @@
   }
 
   /* --- jellyfish --- */
-  function tickleJelly() { jelly.glow = 1; jelly.happy = 1.2; jelly.hue += 25; for (let i = 0; i < 6; i++) parts.push({ x: jelly.x + (Math.random() - .5) * jelly.s, y: jelly.y - jelly.s * .3, vx: (Math.random() - .5) * .8, vy: -1 - Math.random() * 1.5, r: 5 + Math.random() * 5, hue: 190, life: 1, decay: .008 }); note(jelly.y); }
+  function tickleJelly() { jelly.glow = 1; jelly.happy = 1.2; jelly.hue += 25; for (let i = 0; i < Math.min(4, room()); i++) parts.push({ x: jelly.x + (Math.random() - .5) * jelly.s, y: jelly.y - jelly.s * .3, vx: (Math.random() - .5) * .8, vy: -1 - Math.random() * 1.5, r: 5 + Math.random() * 5, hue: 190, life: 1, decay: .008 }); note(jelly.y); }
   function updJelly(dt) {
     const j = jelly; j.s = M() * .15;
     if (ptrs.size) { let sx = 0, sy = 0; ptrs.forEach(p => { sx += p.x; sy += p.y; }); j.tx = sx / ptrs.size; j.ty = sy / ptrs.size + j.s * .6; }
@@ -380,7 +385,7 @@
     paintBg(Math.min(1, (scene() === 'sparkle' ? .12 : .3) * dt)); // themed scenes stay crisp
     cx.globalCompositeOperation = 'lighter';
     const L = night() ? 45 : 60, glow = night() ? .55 : 1;
-    if (parts.length > 900) parts.splice(0, parts.length - 900);
+    if (parts.length > CAP) parts.splice(0, parts.length - CAP);
     for (let i = parts.length - 1; i >= 0; i--) {
       const q = parts[i]; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= .97; q.vy *= .97; q.life -= q.decay * dt;
       if (q.life <= 0) { parts.splice(i, 1); continue; }
