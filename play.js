@@ -104,7 +104,7 @@
       parts.push({ x, y, vx: (Math.random() - .5) * .6, vy: (Math.random() - .5) * .6, r: (scene() === 'sparkle' ? 10 : 6) + Math.random() * 8, hue: st === 'sun' ? 35 + Math.random() * 20 : p.hue + Math.random() * 30 - 15, life: 1, decay: .012 + Math.random() * .01 });
     }
     else if (st === 'water') { p.rip = (p.rip || 0) + d; if (p.rip > 45) { p.rip = 0; rings.push({ x: ex, y: ey, r: 5, hue: 195, a: .45 }); } }
-    else if (st !== 'none' && Math.random() < Math.min(.5, d * .015) * crowd()) burst(ex, ey, p.hue, 1);
+    else if (st !== 'none' && st !== 'spark' && Math.random() < Math.min(.5, d * .015) * crowd()) burst(ex, ey, p.hue, 1);
     p.dist += d; p.hue += d * .15; p.vx = dx; p.vy = dy; p.x = ex; p.y = ey;
     sceneMove(p);
     if (p.dist > 160) { p.dist = 0; note(p.y, .5); }
@@ -126,6 +126,7 @@
       else if (st === 'bubble') { if (i % 2) continue; parts.push({ k: 'bub', x: x + r(-8, 8), y: y + r(-8, 8), vx: r(-.8, .8), vy: r(-2.2, -.5), g: -.02, r: r(3, 9), hue: r(185, 210), life: 1, decay: r(.008, .014) }); }
       else if (st === 'petal') parts.push({ k: 'petal', x, y, vx: Math.cos(a) * s * .8, vy: Math.sin(a) * s * .8 - 1, g: .05, rot: Math.random() * 6.28, vr: r(-.1, .1), r: r(4, 8), hue: [345, 330, 45, 300, 20, 95][Math.floor(Math.random() * 6)], life: 1, decay: r(.008, .013) });
       else if (st === 'conf') parts.push({ k: 'conf', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, g: .15, rot: Math.random() * 6.28, vr: r(-.25, .25), r: r(3, 6), hue: hue + r(-60, 60), life: 1, decay: r(.012, .02) });
+      else if (st === 'spark') { for (let j = 0; j < 2 && parts.length < CAP; j++) { const b = Math.random() * 6.283, v = r(2.5, 6); parts.push({ k: 'spark', x, y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, g: .06, r: r(1.5, 2.6), hue: [48, 55, 40, 60, 30][Math.floor(Math.random() * 5)], life: 1, decay: r(.018, .028) }); } }
       else if (st === 'heart') parts.push({ k: 'heart', x, y, vx: Math.cos(a) * s * .6, vy: Math.sin(a) * s * .6 - 1, g: -.01, rot: r(-1, 1), r: r(5, 9), hue: [340, 350, 0, 320][Math.floor(Math.random() * 4)], life: 1, decay: r(.012, .018) });
       else parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 4 + Math.random() * 6, hue: st === 'sun' ? r(32, 55) : hue + Math.random() * 40 - 20, life: 1, decay: .015 + Math.random() * .015 });
     }
@@ -137,6 +138,7 @@
     else if (q.k === 'petal') { cx.save(); cx.translate(q.x, q.y); cx.rotate(q.rot); cx.fillStyle = `hsla(${q.hue},80%,${L + 8}%,${a})`; cx.beginPath(); cx.ellipse(0, 0, q.r, q.r * .5, 0, 0, 6.283); cx.fill(); cx.restore(); }
     else if (q.k === 'conf') { cx.save(); cx.translate(q.x, q.y); cx.rotate(q.rot); cx.scale(1, Math.cos(q.rot * 2)); cx.fillStyle = `hsla(${q.hue},85%,${L + 5}%,${a})`; cx.fillRect(-q.r, -q.r * .5, q.r * 2, q.r); cx.restore(); }
     else if (q.k === 'heart') { cx.save(); cx.translate(q.x, q.y); cx.rotate(q.rot * .3); cx.fillStyle = `hsla(${q.hue},85%,${L + 8}%,${a})`; path('heart', q.r); cx.fill(); cx.restore(); }
+    else if (q.k === 'spark') { cx.globalCompositeOperation = 'lighter'; cx.strokeStyle = `hsla(${q.hue},100%,${70 + q.life * 15}%,${a})`; cx.lineWidth = q.r; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(q.x, q.y); cx.lineTo(q.x - q.vx * 3, q.y - q.vy * 3); cx.stroke(); cx.globalCompositeOperation = 'source-over'; }
     else if (q.k === 'dirt') { cx.fillStyle = `hsla(28,45%,${night() ? 20 : 30}%,${a})`; cx.beginPath(); cx.arc(q.x, q.y, q.r, 0, 6.283); cx.fill(); }
   }
   function shape(x, y, hue) {
@@ -166,7 +168,7 @@
     { k: 'peek', ic: '🙈', name: 'Peekaboo', bg: 280, fx: 'heart' },
     { k: 'pond', ic: '🦆', name: 'Animal pond', bg: 188, fx: 'water' },
     { k: 'paint', ic: '🖍️', name: 'Fingerpaint', bg: 235, fx: 'none' },
-    { k: 'flies', ic: '🌙', name: 'Fireflies', bg: 240, fx: 'none' },
+    { k: 'flies', ic: '🌙', name: 'Fireflies', bg: 240, fx: 'spark' },
     { k: 'blocks', ic: '🧱', name: 'Stack & topple', bg: 215, fx: 'conf' },
     { k: 'bw', ic: '🔲', name: 'Black & white', bg: 0, fx: 'none' },
     { k: 'garden', ic: '🌷', name: 'Garden', bg: 110, fx: 'petal' },
@@ -448,9 +450,57 @@
   // With sound on, the animal says "peekaboo!" out loud in a bright, playful voice.
   const speaks = () => sound && 'speechSynthesis' in window;
   function say(t) { if (!speaks()) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.pitch = 1.7; u.rate = .95; u.volume = night() ? .5 : .9; speechSynthesis.speak(u); } catch (_) {} }
-  const PEEK = ['🐶', '🐱', '🐻', '🐰', '🐼', '🐵', '🐸', '🐷', '🦁', '🐮', '🐥'];
+  const PEEK = ['puppy', 'kitty', 'bear', 'bunny', 'panda', 'piggy', 'chick', 'frog', 'lion', 'monkey'];
+  // Hand-drawn peekaboo friends: big sparkly eyes, rosy cheeks, a little smile.
+  function drawPeekAnimal(kind, R, open, blink) {
+    const L = night() ? 50 : 64, ink = '#2a1b2e';
+    const C = { puppy: ['hsl(32,55%,' + (L + 8) + '%)', 'hsl(25,45%,' + (L - 18) + '%)'], kitty: ['hsl(28,85%,' + (L + 4) + '%)', 'hsl(24,80%,' + (L - 10) + '%)'], bear: ['hsl(25,40%,' + (L - 14) + '%)', 'hsl(30,45%,' + (L + 8) + '%)'], bunny: [night() ? '#d9d6e2' : '#fdfbff', '#f6a5bd'], panda: [night() ? '#dedde6' : '#fdfdfd', '#2b2735'], piggy: ['hsl(350,80%,' + (L + 14) + '%)', 'hsl(350,70%,' + (L + 2) + '%)'], chick: ['hsl(50,95%,' + (L + 4) + '%)', 'hsl(28,95%,' + L + '%)'], frog: ['hsl(105,55%,' + (L - 4) + '%)', 'hsl(80,65%,' + (L + 16) + '%)'], lion: ['hsl(42,85%,' + (L + 4) + '%)', 'hsl(24,85%,' + (L - 6) + '%)'], monkey: ['hsl(25,40%,' + (L - 16) + '%)', 'hsl(30,55%,' + (L + 12) + '%)'] }[kind];
+    const [base, acc] = C, circ = (x, y, r, col) => { cx.fillStyle = col; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); }, ell = (x, y, rx, ry, rot, col) => { cx.fillStyle = col; cx.beginPath(); cx.ellipse(x, y, rx, ry, rot, 0, TAU); cx.fill(); };
+    // ears and things behind the head
+    if (kind === 'puppy') [-1, 1].forEach(d => ell(d * R * .86, R * .05, R * .26, R * .5, d * .35, acc));
+    if (kind === 'kitty') [-1, 1].forEach(d => { cx.fillStyle = base; cx.beginPath(); cx.moveTo(d * R * .85, -R * .3); cx.lineTo(d * R * .72, -R * 1.12); cx.lineTo(d * R * .2, -R * .82); cx.fill(); cx.fillStyle = '#f7a9bf'; cx.beginPath(); cx.moveTo(d * R * .72, -R * .45); cx.lineTo(d * R * .67, -R * .95); cx.lineTo(d * R * .35, -R * .78); cx.fill(); });
+    if (kind === 'bear' || kind === 'panda') [-1, 1].forEach(d => { circ(d * R * .72, -R * .72, R * .3, kind === 'panda' ? acc : base); if (kind === 'bear') circ(d * R * .72, -R * .72, R * .16, acc); });
+    if (kind === 'bunny') [-1, 1].forEach(d => { ell(d * R * .38, -R * 1.25, R * .22, R * .62, d * .12, base); ell(d * R * .38, -R * 1.2, R * .11, R * .46, d * .12, acc); });
+    if (kind === 'piggy') [-1, 1].forEach(d => { cx.fillStyle = acc; cx.beginPath(); cx.moveTo(d * R * .8, -R * .35); cx.lineTo(d * R * .85, -R * 1.02); cx.lineTo(d * R * .3, -R * .86); cx.fill(); });
+    if (kind === 'chick') [-1, 0, 1].forEach(d => ell(d * R * .14, -R * 1.02, R * .07, R * .2, d * .5, base));
+    if (kind === 'lion') { for (let i = 0; i < 14; i++) { const a = i * TAU / 14; circ(Math.cos(a) * R * 1.02, Math.sin(a) * R * 1.02, R * .32, acc); } }
+    if (kind === 'monkey') [-1, 1].forEach(d => { circ(d * R * 1.02, 0, R * .28, base); circ(d * R * 1.02, 0, R * .16, acc); });
+    if (kind === 'frog') [-1, 1].forEach(d => { circ(d * R * .45, -R * .72, R * .34, base); });
+    // head
+    const g = cx.createRadialGradient(-R * .3, -R * .35, R * .1, 0, 0, R);
+    g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    if (kind === 'frog') ell(0, 0, R * 1.05, R * .85, 0, base); else circ(0, 0, R, base);
+    cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, R, 0, TAU); cx.fill();
+    if (kind === 'monkey') { ell(-R * .3, -R * .1, R * .4, R * .42, 0, acc); ell(R * .3, -R * .1, R * .4, R * .42, 0, acc); ell(0, R * .35, R * .62, R * .45, 0, acc); }
+    if (kind === 'puppy') ell(R * .36, -R * .12, R * .25, R * .22, .3, acc);
+    if (kind === 'panda') [-1, 1].forEach(d => ell(d * R * .36, -R * .02, R * .23, R * .3, d * -.5, acc));
+    if (kind === 'bear' || kind === 'puppy' || kind === 'lion') ell(0, R * .38, R * .4, R * .3, 0, kind === 'bear' ? acc : 'rgba(255,255,255,.55)');
+    if (kind === 'frog') ell(0, R * .32, R * .55, R * .3, 0, acc);
+    // eyes: big, dark, two sparkles; closed happy arcs when blinking
+    const ey = kind === 'frog' ? -R * .72 : -R * .05, ex = kind === 'frog' ? R * .45 : R * .36, er = R * (kind === 'chick' ? .15 : .17);
+    [-1, 1].forEach(d => {
+      if (kind === 'frog') circ(d * ex, ey, R * .22, '#fff');
+      if (blink > .5) { cx.strokeStyle = kind === 'panda' ? '#fff' : ink; cx.lineWidth = R * .06; cx.lineCap = 'round'; cx.beginPath(); cx.arc(d * ex, ey + er * .2, er * .75, Math.PI * 1.15, Math.PI * 1.85); cx.stroke(); }
+      else { circ(d * ex, ey, er, ink); circ(d * ex - er * .3, ey - er * .35, er * .38, '#fff'); circ(d * ex + er * .35, ey + er * .35, er * .16, '#fff'); }
+    });
+    // cheeks
+    ell(-R * .58, R * .25, R * .15, R * .09, 0, 'hsla(345,95%,70%,.55)'); ell(R * .58, R * .25, R * .15, R * .09, 0, 'hsla(345,95%,70%,.55)');
+    // nose / beak / snout
+    const my = R * .42;
+    if (kind === 'piggy') { ell(0, R * .26, R * .24, R * .17, 0, acc); circ(-R * .08, R * .26, R * .045, 'hsl(350,50%,40%)'); circ(R * .08, R * .26, R * .045, 'hsl(350,50%,40%)'); }
+    else if (kind === 'chick') { cx.fillStyle = acc; cx.beginPath(); cx.moveTo(-R * .13, R * .18); cx.lineTo(R * .13, R * .18); cx.lineTo(0, R * .18 + R * .16 + open * R * .1); cx.fill(); [-1, 1].forEach(d => ell(d * R * .98, R * .3, R * .14, R * .26, d * -.4, base)); }
+    else if (kind === 'kitty' || kind === 'bunny') { cx.fillStyle = '#f37a9a'; cx.beginPath(); cx.moveTo(-R * .07, R * .2); cx.lineTo(R * .07, R * .2); cx.lineTo(0, R * .29); cx.fill(); cx.strokeStyle = night() ? 'rgba(255,255,255,.4)' : 'rgba(80,60,70,.45)'; cx.lineWidth = R * .02; [-1, 1].forEach(d => [-.06, .06].forEach(o => { cx.beginPath(); cx.moveTo(d * R * .22, R * (.3 + o)); cx.lineTo(d * R * .62, R * (.26 + o * 2)); cx.stroke(); })); }
+    else if (kind !== 'frog') ell(0, R * .24, R * .11, R * .075, 0, ink);
+    // mouth: little smile, opens wide on "peekaboo!"
+    if (kind !== 'chick') {
+      if (open > .1) { cx.fillStyle = '#7a2a3e'; cx.beginPath(); cx.ellipse(0, my, R * .14, R * (.05 + .1 * open), 0, 0, Math.PI); cx.closePath(); cx.fill(); cx.beginPath(); cx.moveTo(-R * .14, my); cx.lineTo(R * .14, my); cx.lineTo(R * .14, my - 1); cx.lineTo(-R * .14, my - 1); cx.fill(); circ(0, my + R * (.05 + .06 * open), R * .06, '#ff8fa8'); }
+      else { cx.strokeStyle = ink; cx.lineWidth = R * .045; cx.lineCap = 'round'; cx.beginPath(); cx.arc(-R * .08, my - R * .06, R * .08, Math.PI * .1, Math.PI * .9); cx.arc(R * .08, my - R * .06, R * .08, Math.PI * .1, Math.PI * .9); cx.stroke(); }
+      if (kind === 'bunny') { cx.fillStyle = '#fff'; cx.fillRect(-R * .06, my - R * .02, R * .12, R * .1); cx.strokeStyle = 'rgba(0,0,0,.2)'; cx.lineWidth = 1; cx.strokeRect(-R * .06, my - R * .02, R * .12, R * .1); }
+    }
+  }
+
   let peek;
-  function peekInit() { peek = { ix: Math.floor(Math.random() * PEEK.length), cov: 1, tgt: 1, out: 0, pop: 0, wig: 0, hue: pick(HUES), swap: false }; }
+  function peekInit() { peek = { ix: Math.floor(Math.random() * PEEK.length), cov: 1, tgt: 1, out: 0, pop: 0, wig: 0, hue: pick(HUES), swap: false, blink: 0, nb: 2 }; }
   function peekTap(p) {
     const k = peek;
     if (k.tgt === 1 && k.cov > .8) { k.tgt = 0; k.out = 3.2; k.pop = 1; k.swap = true; say('peekaboo!'); if (!speaks()) chord(); burst(W / 2, H * .45, k.hue, 10); }
@@ -461,11 +511,13 @@
     if (k.tgt === 0 && (k.out -= dt / 60) <= 0) k.tgt = 1;
     if (k.tgt === 1 && k.cov > .985 && k.swap) { k.ix = (k.ix + 1 + Math.floor(Math.random() * (PEEK.length - 1))) % PEEK.length; k.hue = pick(HUES); k.swap = false; }
     k.pop = Math.max(0, k.pop - .03 * dt); k.wig = Math.max(0, k.wig - .03 * dt);
+    if ((k.nb -= dt / 60) <= 0) { k.blink = 1; k.nb = 1.8 + Math.random() * 2.5; } k.blink = Math.max(0, k.blink - .09 * dt);
   }
   function drawPeek() {
     const k = peek, cxp = W / 2, cyp = H * .45, sz = M() * .42;
     const bounce = 1 + Math.sin((1 - k.pop) * Math.PI) * .22 * (k.pop > 0 ? 1 : 0);
-    emo(PEEK[k.ix], cxp, cyp, sz * bounce, Math.sin(tSec * 24) * .14 * k.wig);
+    cx.save(); cx.translate(cxp, cyp); cx.rotate(Math.sin(tSec * 24) * .12 * k.wig + Math.sin(tSec * 1.6) * .04); cx.scale(bounce, bounce); if (night()) cx.globalAlpha = .88;
+    drawPeekAnimal(PEEK[k.ix], sz * .5, Math.max(k.pop, k.wig * .6, k.cov < .5 && k.out > 2.2 ? 1 : 0), k.blink); cx.restore();
     if (k.cov < .6) {
       const fz = Math.round(M() * .085), by0 = cyp - sz * .95, pw = fz * 5.6, ph = fz * 1.7;
       cx.save(); cx.globalAlpha = Math.min(1, (1 - k.cov) * 1.6) * (night() ? .75 : 1);
@@ -476,7 +528,7 @@
       cx.restore();
     }
     // the blanket: slides down to reveal, back up to hide
-    const bw = M() * .7, bh = M() * .62, by = cyp - bh / 2 + (1 - k.cov) * H * .8, L = night() ? 45 : 62;
+    const bw = M() * .74, bh = M() * .86, by = cyp - bh * .6 + (1 - k.cov) * H * .85, L = night() ? 45 : 62;
     cx.save(); cx.translate(cxp, by + bh / 2); cx.rotate(k.cov > .95 ? Math.sin(tSec * 2.2) * .05 : 0); cx.translate(-cxp, -(by + bh / 2));
     cx.fillStyle = `hsl(${k.hue},70%,${L}%)`; rr(cxp - bw / 2, by, bw, bh, bw * .14); cx.fill();
     cx.fillStyle = `hsla(${k.hue + 40},80%,${L + 20}%,.8)`;
@@ -489,26 +541,53 @@
   const POND = ['duck', 'frog', 'turtle', 'swan'];
   let pond = [], pondT = null;
   const pondSz = () => M() * .24;
-  function pondInit() { pondT = null; pond = POND.map((t, i) => ({ t, i, x: W * (.2 + .2 * i), y: H * (.3 + .17 * (i % 3)), vx: rnd(-.6, .6), vy: rnd(-.4, .4), z: 0, vz: 0, spin: 0, ph: Math.random() * TAU, face: 1, happy: 0 })); }
+  function pondInit() { pondT = null; pond = POND.map((t, i) => ({ t, i, x: W * (.2 + .2 * i), y: H * (.3 + .17 * (i % 3)), vx: 0, vy: 0, head: Math.random() * TAU, z: 0, vz: 0, spin: 0, ph: Math.random() * TAU, face: 1, happy: 0, goal: null, gt: 0, mode: 'swim', offT: 0 })); pond.nextLeave = rnd(8, 14); }
   function pondTap(x, y, big) {
     const sz = pondSz(); let hit = false;
-    pond.forEach(c => { if (Math.hypot(c.x - x, c.y - c.z - sz * .15 - y) < sz * (big ? 2.5 : .6)) { if (c.z < 5) c.vz = big ? 7 : 6; c.spin = 1; c.happy = 1; blip(c.i * 2 + 1); hit = true; } });
-    if (!hit) { pondT = { x, y, t: 7 }; rings.push({ x, y, r: 8, hue: 195, a: .6 }); rings.push({ x, y, r: 1, hue: 195, a: .45 }); }
+    pond.forEach(c => { if (c.mode !== 'off' && Math.hypot(c.x - x, c.y - c.z - sz * .15 - y) < sz * (big ? 2.5 : .6)) { if (c.z < 5) c.vz = big ? 7 : 6; c.spin = 1; c.happy = 1; blip(c.i * 2 + 1); hit = true; } });
+    if (!hit) {
+      rings.push({ x, y, r: 8, hue: 195, a: .6 }); rings.push({ x, y, r: 1, hue: 195, a: .45 });
+      const here = pond.filter(c => c.mode !== 'off');
+      here.forEach((c, j) => { const a = j * TAU / here.length + Math.random() * .5; c.goal = { x: x + Math.cos(a) * sz * .95, y: y + Math.sin(a) * sz * .6 }; c.gt = 0; c.mode = 'swim'; });
+    }
+  }
+  function pondEnter(c) {
+    const sz = pondSz(), side = Math.floor(Math.random() * 4);
+    c.t = pick(POND); c.z = 0; c.vz = 0; c.happy = 0;
+    if (side === 0) { c.x = -sz; c.y = rnd(.3, .85) * H; c.head = rnd(-.4, .4); }
+    else if (side === 1) { c.x = W + sz; c.y = rnd(.3, .85) * H; c.head = Math.PI + rnd(-.4, .4); }
+    else if (side === 2) { c.x = rnd(.2, .8) * W; c.y = H + sz; c.head = -Math.PI / 2 + rnd(-.4, .4); }
+    else { c.x = rnd(.2, .8) * W; c.y = -sz * .2; c.head = Math.PI / 2 + rnd(-.4, .4); }
+    c.vx = Math.cos(c.head) * 1.2; c.vy = Math.sin(c.head) * 1.2; c.mode = 'enter';
   }
   function updPond(dt) {
-    const sz = pondSz();
-    if (pondT && (pondT.t -= dt / 60) <= 0) pondT = null;
+    const sz = pondSz(), inside = c => c.x > sz * .5 && c.x < W - sz * .5 && c.y > sz * 1.3 && c.y < H - sz * .3;
+    // every so often one critter heads off screen (keeping at least two around)
+    if ((pond.nextLeave -= dt / 60) <= 0) {
+      pond.nextLeave = rnd(9, 18);
+      const swimmers = pond.filter(c => c.mode === 'swim' && !c.goal);
+      if (pond.filter(c => c.mode !== 'off').length > 2 && swimmers.length) { const c = pick(swimmers); c.mode = 'leave'; const ex = c.x < W / 2 ? -1 : 1; c.head = ex < 0 ? Math.PI + rnd(-.3, .3) : rnd(-.3, .3); }
+    }
     pond.forEach(c => {
-      if (pondT) {
-        const a = c.i * TAU / pond.length + tSec * .3, tx = pondT.x + Math.cos(a) * sz * .95, ty = pondT.y + Math.sin(a) * sz * .6;
-        c.vx += Math.max(-.08, Math.min(.08, (tx - c.x) * .0025)) * dt; c.vy += Math.max(-.08, Math.min(.08, (ty - c.y) * .0025)) * dt;
-      } else if (Math.random() < .01 * dt) { c.vx += rnd(-.6, .6); c.vy += rnd(-.35, .35); }
-      const sp = Math.hypot(c.vx, c.vy), mx = pondT ? 2.6 : 1; if (sp > mx) { c.vx *= mx / sp; c.vy *= mx / sp; }
-      c.vx *= Math.pow(.985, dt); c.vy *= Math.pow(.985, dt); c.x += c.vx * dt; c.y += c.vy * dt;
-      if (c.x < sz * .5) { c.x = sz * .5; c.vx = Math.abs(c.vx); } if (c.x > W - sz * .5) { c.x = W - sz * .5; c.vx = -Math.abs(c.vx); }
-      if (c.y < sz * 1.3) { c.y = sz * 1.3; c.vy = Math.abs(c.vy); } if (c.y > H - sz * .3) { c.y = H - sz * .3; c.vy = -Math.abs(c.vy); }
+      if (c.mode === 'off') { if ((c.offT -= dt / 60) <= 0) pondEnter(c); return; }
+      let dvx, dvy, sp;
+      if (c.goal) {
+        const dx = c.goal.x - c.x, dy = c.goal.y - c.y, d = Math.hypot(dx, dy);
+        sp = Math.min(2.6, d * .03); dvx = dx / (d || 1) * sp; dvy = dy / (d || 1) * sp;
+        c.gt += dt / 60; if ((d < 20 && c.gt > 1.6) || c.gt > 7) { c.goal = null; c.head = Math.random() * TAU; }
+      } else {
+        if (c.mode === 'swim' && Math.random() < .015 * dt) c.head += rnd(-.9, .9);
+        sp = c.mode === 'swim' ? .9 : 1.4; dvx = Math.cos(c.head) * sp; dvy = Math.sin(c.head) * sp * .7;
+      }
+      c.vx += (dvx - c.vx) * .03 * dt; c.vy += (dvy - c.vy) * .03 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+      if (c.mode === 'enter' && inside(c)) c.mode = 'swim';
+      if (c.mode === 'swim') {
+        if (c.x < sz * .5) { c.x = sz * .5; c.head = rnd(-.6, .6); } if (c.x > W - sz * .5) { c.x = W - sz * .5; c.head = Math.PI + rnd(-.6, .6); }
+        if (c.y < sz * 1.3) { c.y = sz * 1.3; c.head = Math.PI / 2 + rnd(-.6, .6); } if (c.y > H - sz * .3) { c.y = H - sz * .3; c.head = -Math.PI / 2 + rnd(-.6, .6); }
+      }
+      if (c.mode === 'leave' && (c.x < -sz * 1.2 || c.x > W + sz * 1.2 || c.y < -sz || c.y > H + sz * 1.2)) { c.mode = 'off'; c.goal = null; c.offT = rnd(2.5, 7); return; }
       if (Math.abs(c.vx) > .15) c.face = c.vx > 0 ? 1 : -1;
-      if (Math.hypot(c.vx, c.vy) > 1 && Math.random() < .08 * dt) rings.push({ x: c.x - c.face * sz * .35, y: c.y + sz * .05, r: 3, hue: 195, a: .3 });
+      if (Math.hypot(c.vx, c.vy) > .8 && Math.random() < .08 * dt) rings.push({ x: c.x - c.face * sz * .35, y: c.y + sz * .05, r: 3, hue: 195, a: .3 });
       c.vz -= .3 * dt; c.z += c.vz * dt;
       if (c.z < 0) { if (c.vz < -3) { rings.push({ x: c.x, y: c.y + sz * .05, r: sz * .3, hue: 195, a: .6 }); burst(c.x, c.y, 195, 8); } c.z = 0; c.vz = 0; }
       c.spin = Math.max(0, c.spin - .025 * dt); c.happy = Math.max(0, c.happy - .012 * dt);
@@ -562,7 +641,7 @@
     cx.strokeStyle = `hsla(190,70%,${night() ? 30 : 55}%,.22)`; cx.lineWidth = 3;
     for (let r = 1; r < 7; r++) { const yy = H * r / 7; cx.beginPath(); for (let x = 0; x <= W + 20; x += 20) cx.lineTo(x, yy + Math.sin(x * .02 + tSec * 1.2 + r) * 6); cx.stroke(); }
     const sz = pondSz();
-    pond.slice().sort((a, b) => a.y - b.y).forEach(c => {
+    pond.filter(c => c.mode !== 'off').sort((a, b) => a.y - b.y).forEach(c => {
       const bob = Math.sin(tSec * 2 + c.ph) * sz * .03;
       cx.strokeStyle = `hsla(190,80%,${night() ? 45 : 75}%,.35)`; cx.lineWidth = 2; cx.beginPath(); cx.ellipse(c.x, c.y + sz * .06, sz * .45 * (1 - Math.min(.5, c.z / 160)), sz * .08, 0, 0, TAU); cx.stroke();
       cx.save(); cx.translate(c.x, c.y - c.z + bob); if (c.spin > 0) cx.rotate((1 - c.spin) * TAU * c.face); cx.scale(c.t === 'frog' ? 1 : c.face, 1);
@@ -599,14 +678,17 @@
   }
   function drawFlies() {
     cx.globalCompositeOperation = 'lighter';
+    const dim = night() ? .55 : 1;
     flies.forEach(f => {
-      const tw = .55 + .45 * Math.sin(tSec * 3 + f.ph), r = 16 + tw * 10, a = (night() ? .5 : .85) * tw;
+      const tw = .5 + .5 * Math.sin(tSec * 3 + f.ph), r = 9 + tw * 4;
       const g = cx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
-      g.addColorStop(0, `hsla(${f.hue},100%,75%,${a})`); g.addColorStop(.25, `hsla(${f.hue},100%,60%,${a * .5})`); g.addColorStop(1, `hsla(${f.hue},100%,50%,0)`);
+      g.addColorStop(0, `hsla(${f.hue},100%,70%,${.5 * tw * dim})`); g.addColorStop(1, `hsla(${f.hue},100%,50%,0)`);
       cx.fillStyle = g; cx.beginPath(); cx.arc(f.x, f.y, r, 0, TAU); cx.fill();
+      cx.fillStyle = `hsla(${f.hue},100%,${80 + tw * 12}%,${(.55 + .45 * tw) * dim})`; cx.beginPath(); cx.arc(f.x, f.y, 2.6 + tw * 1.2, 0, TAU); cx.fill();
     });
     cx.globalCompositeOperation = 'source-over';
   }
+
 
   /* --- stack and topple: blocks land under your finger; swipe across them to knock them over --- */
   let blocks = [], toppleAt = 7;
