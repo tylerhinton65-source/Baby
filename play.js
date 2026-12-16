@@ -500,18 +500,23 @@
   }
 
   let peek;
-  function peekInit() { peek = { ix: Math.floor(Math.random() * PEEK.length), cov: 1, tgt: 1, out: 0, pop: 0, wig: 0, hue: pick(HUES), swap: false, blink: 0, nb: 2 }; }
+  let peekBag = [], peekLast = -1;
+  function nextPeek() {
+    if (!peekBag.length) { peekBag = PEEK.map((_, i) => i).sort(() => Math.random() - .5); if (peekBag[0] === peekLast && peekBag.length > 1) peekBag.push(peekBag.shift()); }
+    return peekBag.shift();
+  }
+  function peekInit() { peek = { ix: Math.max(0, peekLast), cov: 1, tgt: 1, out: 0, pop: 0, wig: 0, hue: pick(HUES), swap: false, blink: 0, nb: 2 }; }
   const hideBtn = () => ({ x: 46, y: H - 52, r: 30 });
   function peekTap(p) {
     const k = peek, hb = hideBtn();
     if (Math.hypot(p.x - hb.x, p.y - hb.y) < hb.r + 10) { if (k.tgt === 0 || k.cov < .9) { k.tgt = 1; k.out = 0; k.hidePress = 1; blip(2); } return; }
-    if (k.tgt === 1 && k.cov > .8) { k.tgt = 0; k.out = 3.2; k.pop = 1; k.swap = true; say('peekaboo!'); if (!speaks()) chord(); burst(W / 2, H * .45, k.hue, 10); }
+    if (k.tgt === 1 && k.cov > .35) { k.ix = nextPeek(); peekLast = k.ix; k.tgt = 0; k.out = 3.2; k.pop = 1; k.swap = true; say('peekaboo!'); if (!speaks()) chord(); burst(W / 2, H * .45, k.hue, 10); }
     else if (k.tgt === 0) { k.wig = 1; k.out = Math.max(k.out, 1.5); blip(yNote(p.y)); }
   }
   function updPeek(dt) {
     const k = peek; k.cov += (k.tgt - k.cov) * .1 * dt;
     if (k.tgt === 0 && (k.out -= dt / 60) <= 0) k.tgt = 1;
-    if (k.tgt === 1 && k.cov > .985 && k.swap) { k.ix = (k.ix + 1 + Math.floor(Math.random() * (PEEK.length - 1))) % PEEK.length; k.hue = pick(HUES); k.swap = false; }
+    if (k.tgt === 1 && k.cov > .9 && k.swap) { k.hue = pick(HUES); k.swap = false; }
     k.pop = Math.max(0, k.pop - .03 * dt); k.wig = Math.max(0, k.wig - .03 * dt);
     if ((k.nb -= dt / 60) <= 0) { k.blink = 1; k.nb = 1.8 + Math.random() * 2.5; } k.blink = Math.max(0, k.blink - .09 * dt);
   }
@@ -571,6 +576,15 @@
     c.vx = Math.cos(c.head) * 1.2; c.vy = Math.sin(c.head) * 1.2; c.mode = 'enter';
   }
   let pdt = 1;
+  const padPos = pd => ({ x: pd.x * W + Math.sin(tSec * .3 + pd.ph) * 6, y: pd.y * H + Math.cos(tSec * .25 + pd.ph) * 4, r: pondSz() * .42 * pd.s });
+  function avoidPads(c, dt) {
+    const sz = pondSz();
+    pads.forEach(pd => {
+      const P = padPos(pd), ax = P.r + sz * .38, ay = P.r * .55 + sz * .16, dx = c.x - P.x, dy = c.y - P.y, e = Math.hypot(dx / ax, dy / ay) || .01;
+      if (e < 1.6) { const nx = dx / ax / e, ny = dy / ay / e, f = (1.6 - e) * .12 * dt; c.vx += nx * f; c.vy += ny * f; } // steer away early
+      if (e < 1) { c.x = P.x + dx / e; c.y = P.y + dy / e; const nx = dx / ax / e, ny = dy / ay / e, vn = c.vx * nx + c.vy * ny; if (vn < 0) { c.vx -= vn * nx; c.vy -= vn * ny; } if (!c.goal) c.head = Math.atan2(ny, nx) + rnd(-.8, .8); }
+    });
+  }
   function updPond(dt) {
     pdt = dt;
     const sz = pondSz(), inside = c => c.x > sz * .5 && c.x < W - sz * .5 && c.y > sz * 1.3 && c.y < H - sz * .3;
@@ -586,12 +600,12 @@
       if (c.goal) {
         const dx = c.goal.x - c.x, dy = c.goal.y - c.y, d = Math.hypot(dx, dy);
         sp = Math.min(2.6, d * .03); dvx = dx / (d || 1) * sp; dvy = dy / (d || 1) * sp;
-        c.gt += dt / 60; if ((d < 20 && c.gt > 1.6) || c.gt > 7) { c.goal = null; c.head = Math.random() * TAU; }
+        c.gt += dt / 60; if ((d < 45 && c.gt > 1.6) || c.gt > 6) { c.goal = null; c.head = Math.random() * TAU; }
       } else {
         if (c.mode === 'swim' && Math.random() < .015 * dt) c.head += rnd(-.9, .9);
         sp = c.mode === 'swim' ? .9 : 1.4; dvx = Math.cos(c.head) * sp; dvy = Math.sin(c.head) * sp * .7;
       }
-      c.vx += (dvx - c.vx) * .03 * dt; c.vy += (dvy - c.vy) * .03 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+      c.vx += (dvx - c.vx) * .03 * dt; c.vy += (dvy - c.vy) * .03 * dt; if (c.z < 8) avoidPads(c, dt); c.x += c.vx * dt; c.y += c.vy * dt;
       if (c.mode === 'enter' && inside(c)) c.mode = 'swim';
       if (c.mode === 'swim') {
         if (c.x < sz * .5) { c.x = sz * .5; c.head = rnd(-.6, .6); } if (c.x > W - sz * .5) { c.x = W - sz * .5; c.head = Math.PI + rnd(-.6, .6); }
@@ -655,7 +669,7 @@
     const sz = pondSz();
     pads.forEach(pd => {
       pd.bob = Math.max(0, pd.bob - .02 * pdt);
-      const x = pd.x * W + Math.sin(tSec * .3 + pd.ph) * 6, y = pd.y * H + Math.cos(tSec * .25 + pd.ph) * 4, r = sz * .42 * pd.s * (1 + Math.sin(pd.bob * 12) * .06 * pd.bob);
+      const P = padPos(pd), x = P.x, y = P.y, r = P.r * (1 + Math.sin(pd.bob * 12) * .06 * pd.bob);
       cx.save(); cx.translate(x, y); cx.scale(1, .55); cx.rotate(pd.rot + Math.sin(tSec * .2 + pd.ph) * .15);
       cx.fillStyle = `hsl(125,45%,${night() ? 18 : 34}%)`; cx.beginPath(); cx.moveTo(0, 0); cx.arc(0, 0, r, .3, TAU - .05); cx.closePath(); cx.fill();
       cx.strokeStyle = `hsl(120,40%,${night() ? 24 : 44}%)`; cx.lineWidth = 2; for (let i = 0; i < 6; i++) { const a = .5 + i * 1; cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(Math.cos(a) * r * .85, Math.sin(a) * r * .85); cx.stroke(); }
