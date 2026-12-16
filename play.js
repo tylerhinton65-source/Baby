@@ -555,7 +555,14 @@
   const POND = ['duck', 'frog', 'turtle', 'swan'];
   let pond = [], pondT = null, pads = [];
   const pondSz = () => M() * .24;
-  function pondInit() { pondT = null; pads = []; for (let i = 0; i < 7; i++) pads.push({ x: rnd(.08, .92), y: rnd(.18, .95), s: rnd(.75, 1.25), rot: Math.random() * TAU, flower: Math.random() < .5, hue: pick([330, 345, 300, 50]), bob: 0, ph: Math.random() * TAU }); pond = [...POND, 'duck', 'frog'].map((t, i) => ({ t, i, x: W * (.15 + .14 * i), y: H * (.3 + .15 * (i % 4)), vx: 0, vy: 0, head: Math.random() * TAU, z: 0, vz: 0, spin: 0, ph: Math.random() * TAU, face: 1, happy: 0, goal: null, gt: 0, mode: 'swim', offT: 0 })); pond.nextLeave = rnd(2, 4); }
+  function pondInit() { pondT = null; pads = [];
+    // Place lily pads so none overlap (with a little gap for their gentle drift).
+    const base = M() * .24 * .42;
+    for (let tries = 0; pads.length < 6 && tries < 400; tries++) {
+      const pd = { x: rnd(.1, .9), y: rnd(.2, .93), s: rnd(.75, 1.2), rot: Math.random() * TAU, flower: Math.random() < .5, hue: pick([330, 345, 300, 50]), bob: 0, ph: Math.random() * TAU };
+      const ok = pads.every(o => { const rs = base * (pd.s + o.s); return Math.hypot((pd.x - o.x) * W / (rs + 22), (pd.y - o.y) * H / (rs * .55 + 22)) >= 1; });
+      if (ok) pads.push(pd);
+    } pond = [...POND, 'duck'].map((t, i) => ({ t, i, x: W * (.15 + .17 * i), y: H * (.3 + .15 * (i % 4)), vx: 0, vy: 0, head: Math.random() * TAU, z: 0, vz: 0, spin: 0, ph: Math.random() * TAU, face: 1, happy: 0, goal: null, gt: 0, mode: 'swim', offT: 0 })); pond.nextLeave = rnd(2, 4); }
   function pondTap(x, y, big) {
     const sz = pondSz(); let hit = false;
     pond.forEach(c => { if (c.mode !== 'off' && Math.hypot(c.x - x, c.y - c.z - sz * .15 - y) < sz * (big ? 2.5 : .6)) { if (c.z < 5) c.vz = big ? 7 : 6; c.spin = 1; c.happy = 1; blip(c.i * 2 + 1); hit = true; } });
