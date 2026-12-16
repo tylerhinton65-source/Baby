@@ -414,20 +414,24 @@
   const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
   function emo(ch, x, y, sz, rot, a, sx, sy) {
     cx.save(); cx.globalAlpha = Math.max(0, Math.min(1, a == null ? 1 : a)) * (night() ? .85 : 1);
-    cx.translate(x, y); if (rot) cx.rotate(rot); cx.scale(sx || 1, sy || 1);
-    cx.font = `${Math.max(1, Math.round(sz))}px ${EMO}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(ch, 0, 0); cx.restore();
+    const fs = Math.max(1, Math.min(96, Math.round(sz))), k = sz / fs;
+    cx.translate(x, y); if (rot) cx.rotate(rot); cx.scale((sx || 1) * k, (sy || 1) * k);
+    cx.font = `${fs}px ${EMO}`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(ch, 0, 0); cx.restore();
   }
   function rr(x, y, w, h, r) { cx.beginPath(); cx.moveTo(x + r, y); cx.arcTo(x + w, y, x + w, y + h, r); cx.arcTo(x + w, y + h, x, y + h, r); cx.arcTo(x, y + h, x, y, r); cx.arcTo(x, y, x + w, y, r); cx.closePath(); }
   function blip(i, v = 1) { if (sound) tone(SCALE[((Math.round(i) % SCALE.length) + SCALE.length) % SCALE.length], .1 * v, .7); }
   const yNote = y => Math.floor((1 - y / H) * SCALE.length);
 
   /* --- peekaboo --- */
+  // With sound on, the animal says "peekaboo!" out loud in a bright, playful voice.
+  const speaks = () => sound && 'speechSynthesis' in window;
+  function say(t) { if (!speaks()) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.pitch = 1.7; u.rate = .95; u.volume = night() ? .5 : .9; speechSynthesis.speak(u); } catch (_) {} }
   const PEEK = ['🐶', '🐱', '🐻', '🐰', '🐼', '🐵', '🐸', '🐷', '🦁', '🐮', '🐥'];
   let peek;
   function peekInit() { peek = { ix: Math.floor(Math.random() * PEEK.length), cov: 1, tgt: 1, out: 0, pop: 0, wig: 0, hue: pick(HUES), swap: false }; }
   function peekTap(p) {
     const k = peek;
-    if (k.tgt === 1 && k.cov > .8) { k.tgt = 0; k.out = 3.2; k.pop = 1; k.swap = true; blip(5); chord(); burst(W / 2, H * .45, k.hue, 10); }
+    if (k.tgt === 1 && k.cov > .8) { k.tgt = 0; k.out = 3.2; k.pop = 1; k.swap = true; say('peekaboo!'); if (!speaks()) chord(); burst(W / 2, H * .45, k.hue, 10); }
     else if (k.tgt === 0) { k.wig = 1; k.out = Math.max(k.out, 1.5); blip(yNote(p.y)); }
   }
   function updPeek(dt) {
@@ -440,7 +444,15 @@
     const k = peek, cxp = W / 2, cyp = H * .45, sz = M() * .42;
     const bounce = 1 + Math.sin((1 - k.pop) * Math.PI) * .22 * (k.pop > 0 ? 1 : 0);
     emo(PEEK[k.ix], cxp, cyp, sz * bounce, Math.sin(tSec * 24) * .14 * k.wig);
-    if (k.cov < .6) { cx.save(); cx.globalAlpha = (1 - k.cov) * (night() ? .7 : 1); cx.fillStyle = '#fff'; cx.font = `900 ${Math.round(M() * .1)}px system-ui`; cx.textAlign = 'center'; cx.fillText('boo!', cxp, cyp - sz * .78); cx.restore(); }
+    if (k.cov < .6) {
+      const fz = Math.round(M() * .085), by0 = cyp - sz * .95, pw = fz * 5.6, ph = fz * 1.7;
+      cx.save(); cx.globalAlpha = Math.min(1, (1 - k.cov) * 1.6) * (night() ? .75 : 1);
+      cx.translate(cxp, by0); cx.scale(.9 + k.pop * .15, .9 + k.pop * .15);
+      cx.fillStyle = '#fff'; rr(-pw / 2, -ph / 2, pw, ph, ph / 2); cx.fill();
+      cx.beginPath(); cx.moveTo(-fz * .4, ph / 2 - 2); cx.lineTo(fz * .4, ph / 2 - 2); cx.lineTo(0, ph / 2 + fz * .6); cx.closePath(); cx.fill();
+      cx.fillStyle = `hsl(${k.hue},75%,45%)`; cx.font = `900 ${fz}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('peekaboo!', 0, 1);
+      cx.restore();
+    }
     // the blanket: slides down to reveal, back up to hide
     const bw = M() * .7, bh = M() * .62, by = cyp - bh / 2 + (1 - k.cov) * H * .8, L = night() ? 45 : 62;
     cx.save(); cx.translate(cxp, by + bh / 2); cx.rotate(k.cov > .95 ? Math.sin(tSec * 2.2) * .05 : 0); cx.translate(-cxp, -(by + bh / 2));
@@ -626,9 +638,10 @@
   }
 
   /* --- fish tank --- */
-  const FISH = ['🐟', '🐠', '🐡', '🐠', '🐟', '🐠', '🐙'];
+  // Hand-drawn fish (no emoji): clownfish, angelfish, round puffy, long minnow, plus a little octopus.
+  const FISH = [{ t: 'clown', h: 24 }, { t: 'angel', h: 50 }, { t: 'puff', h: 195 }, { t: 'long', h: 285 }, { t: 'clown', h: 24 }, { t: 'puff', h: 330 }, { t: 'long', h: 160 }, { t: 'angel', h: 210 }, { t: 'octo', h: 300 }];
   let fish = [];
-  function fishInit() { fish = FISH.map(ch => ({ ch, x: Math.random() * W, y: rnd(.15, .8) * H, vx: rnd(.6, 1.2) * (Math.random() < .5 ? -1 : 1), vy: 0, ph: Math.random() * TAU, scare: 0, s: M() * rnd(.1, .14), face: 1 })); }
+  function fishInit() { fish = FISH.map(d => ({ t: d.t, hue: d.h, x: Math.random() * W, y: rnd(.12, .7) * H, vx: rnd(.6, 1.2) * (Math.random() < .5 ? -1 : 1), vy: 0, ph: Math.random() * TAU, scare: 0, s: M() * (d.t === 'long' ? rnd(.15, .18) : rnd(.12, .16)), face: 1 })); }
   function fishScatter(x, y) { fish.forEach(f => { const dx = f.x - x, dy = f.y - y, d = Math.hypot(dx, dy) || 1; if (d < M() * .8) { f.vx += dx / d * 8; f.vy += dy / d * 8; f.scare = 1.3; } }); blip(6); }
   function updFish(dt) {
     const list = [...ptrs.values()];
@@ -643,17 +656,92 @@
       f.vx *= Math.pow(.985, dt); f.vy *= Math.pow(.96, dt); f.x += f.vx * dt; f.y += f.vy * dt;
       if (f.x < f.s * .6) { f.x = f.s * .6; f.vx = Math.abs(f.vx); } if (f.x > W - f.s * .6) { f.x = W - f.s * .6; f.vx = -Math.abs(f.vx); }
       if (f.y < f.s) { f.y = f.s; f.vy = Math.abs(f.vy); } if (f.y > H * .88) { f.y = H * .88; f.vy = -Math.abs(f.vy); }
-      if (Math.abs(f.vx) > .25) f.face = f.vx > 0 ? -1 : 1;
-      if (Math.random() < .004 * dt && parts.length < 300) parts.push({ x: f.x - f.face * f.s * .45, y: f.y - f.s * .1, vx: 0, vy: -.8, r: 4 + Math.random() * 3, hue: 195, life: 1, decay: .008 });
+      if (Math.abs(f.vx) > .25) f.face = f.vx > 0 ? 1 : -1;
+      if (Math.random() < .004 * dt && parts.length < 300) parts.push({ x: f.x + f.face * f.s * .5, y: f.y - f.s * .1, vx: 0, vy: -.8, r: 4 + Math.random() * 3, hue: 195, life: 1, decay: .008 });
     });
+  }
+  function drawCastle() {
+    const L = night() ? 30 : 52, base = H * .935, cw = Math.min(W * .5, M() * .55), x0 = W - cw - W * .04;
+    const stone = `hsl(18,30%,${L}%)`, dark = `hsl(18,30%,${L - 12}%)`, roof = `hsl(330,45%,${L - 4}%)`;
+    const tw = cw * .26, th = H * .25, mh = H * .15;
+    const crown = (x, y, w) => { const n = 4, cwid = w / (n * 2 - 1); for (let i = 0; i < n; i++) cx.fillRect(x + i * cwid * 2, y - cwid * .8, cwid, cwid * .8 + 1); };
+    cx.fillStyle = stone;
+    cx.fillRect(x0 + tw * .6, base - mh, cw - tw * 1.2, mh); crown(x0 + tw * .6, base - mh, cw - tw * 1.2);
+    [x0, x0 + cw - tw].forEach((tx, i) => {
+      cx.fillStyle = stone; cx.fillRect(tx, base - th, tw, th);
+      cx.fillStyle = roof; cx.beginPath(); cx.moveTo(tx - tw * .12, base - th); cx.lineTo(tx + tw / 2, base - th - tw * 1.1); cx.lineTo(tx + tw * 1.12, base - th); cx.closePath(); cx.fill();
+      // little flag waving in the current
+      const fx = tx + tw / 2, fy = base - th - tw * 1.1; cx.strokeStyle = dark; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(fx, fy); cx.lineTo(fx, fy - tw * .5); cx.stroke();
+      cx.fillStyle = `hsl(${i ? 50 : 200},85%,${L + 15}%)`; cx.beginPath(); cx.moveTo(fx, fy - tw * .5); cx.quadraticCurveTo(fx + tw * .25, fy - tw * .45 + Math.sin(tSec * 3 + i) * 4, fx + tw * .45, fy - tw * .38); cx.lineTo(fx, fy - tw * .28); cx.closePath(); cx.fill();
+      // glowing window
+      cx.fillStyle = `hsla(48,95%,${night() ? 45 : 65}%,${.75 + .25 * Math.sin(tSec * 2 + i * 2)})`;
+      cx.beginPath(); cx.arc(tx + tw / 2, base - th * .62, tw * .16, Math.PI, 0); cx.lineTo(tx + tw * .66, base - th * .48); cx.lineTo(tx + tw * .34, base - th * .48); cx.closePath(); cx.fill();
+    });
+    // stone lines
+    cx.strokeStyle = dark; cx.lineWidth = 1.5; cx.globalAlpha = .5;
+    for (let y = base - 12; y > base - mh; y -= 14) { cx.beginPath(); cx.moveTo(x0 + tw, y); cx.lineTo(x0 + cw - tw, y); cx.stroke(); }
+    cx.globalAlpha = 1;
+    // arched door
+    const dw = cw * .2, dh = mh * .62, dx = x0 + cw / 2 - dw / 2;
+    cx.fillStyle = `hsl(220,40%,${night() ? 8 : 14}%)`; cx.beginPath(); cx.moveTo(dx, base); cx.lineTo(dx, base - dh + dw / 2); cx.arc(dx + dw / 2, base - dh + dw / 2, dw / 2, Math.PI, 0); cx.lineTo(dx + dw, base); cx.closePath(); cx.fill();
+    if (Math.random() < .02 && parts.length < 300) parts.push({ x: dx + dw / 2 + rnd(-5, 5), y: base - dh, vx: 0, vy: -.7, r: 3 + Math.random() * 4, hue: 195, life: 1, decay: .006 });
+  }
+  function drawFishOne(f) {
+    const s = f.s, L = night() ? 46 : 60, wag = Math.sin(tSec * (f.scare > 0 ? 18 : 8) + f.ph) * .25;
+    cx.save(); cx.translate(f.x, f.y); cx.scale(f.face, 1); cx.rotate(Math.max(-.3, Math.min(.3, f.vy * .08)) * f.face);
+    if (night()) cx.globalAlpha = .85;
+    const eye = (ex, ey, r) => { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ex, ey, r, 0, TAU); cx.fill(); cx.fillStyle = '#1b1530'; cx.beginPath(); cx.arc(ex + r * .2, ey, r * .55, 0, TAU); cx.fill(); cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(ex + r * .05, ey - r * .25, r * .2, 0, TAU); cx.fill(); };
+    const smile = (mx, my, r) => { cx.strokeStyle = '#1b1530'; cx.lineWidth = Math.max(1.5, s * .025); cx.lineCap = 'round'; cx.beginPath(); cx.arc(mx, my, r, Math.PI * .15, Math.PI * .7); cx.stroke(); };
+    const tail = (x, w, h, col) => { cx.fillStyle = col; cx.beginPath(); cx.moveTo(x + w * .2, 0); cx.quadraticCurveTo(x - w * .5, -h * .2 + wag * h, x - w, -h + wag * h); cx.quadraticCurveTo(x - w * .6, wag * h, x - w, h + wag * h); cx.quadraticCurveTo(x - w * .5, h * .2 + wag * h, x + w * .2, 0); cx.fill(); };
+    const body = (rx, ry) => { cx.beginPath(); cx.ellipse(0, 0, rx, ry, 0, 0, TAU); };
+    if (f.t === 'clown') {
+      const rx = s * .5, ry = s * .3, c = `hsl(${f.hue},95%,${L}%)`;
+      tail(-rx * .9, s * .32, s * .24, c);
+      cx.fillStyle = c; cx.beginPath(); cx.moveTo(-rx * .4, -ry * .8); cx.quadraticCurveTo(0, -ry * 1.6, rx * .4, -ry * .85); cx.fill();
+      body(rx, ry); cx.fill(); cx.save(); body(rx, ry); cx.clip(); cx.fillStyle = '#fff'; [-rx * .45, rx * .25].forEach(bx => cx.fillRect(bx - s * .06, -ry, s * .12, ry * 2)); cx.restore();
+      cx.strokeStyle = '#1b1530'; cx.lineWidth = Math.max(1.5, s * .025); body(rx, ry); cx.stroke();
+      eye(rx * .55, -ry * .2, s * .075); smile(rx * .72, ry * .15, s * .06);
+    } else if (f.t === 'angel') {
+      const rx = s * .38, ry = s * .38, c = `hsl(${f.hue},90%,${L + 5}%)`;
+      tail(-rx * .9, s * .25, s * .2, c);
+      cx.fillStyle = c; cx.beginPath(); cx.moveTo(-rx * .5, -ry * .6); cx.quadraticCurveTo(-rx * .3, -ry * 2.1, rx * .3, -ry * .8); cx.moveTo(-rx * .5, ry * .6); cx.quadraticCurveTo(-rx * .3, ry * 2.1, rx * .3, ry * .8); cx.lineTo(-rx * .5, ry * .6); cx.fill();
+      cx.beginPath(); cx.moveTo(rx, 0); cx.quadraticCurveTo(0, -ry * 1.3, -rx, 0); cx.quadraticCurveTo(0, ry * 1.3, rx, 0); cx.fill();
+      cx.save(); cx.clip(); cx.fillStyle = 'rgba(30,20,50,.55)'; [-rx * .5, 0].forEach(bx => cx.fillRect(bx, -ry * 1.2, s * .07, ry * 2.4)); cx.restore();
+      eye(rx * .45, -ry * .15, s * .07); smile(rx * .62, ry * .18, s * .05);
+    } else if (f.t === 'puff') {
+      const r = s * .4, c = `hsl(${f.hue},85%,${L + 5}%)`, puff = 1 + (f.scare > 0 ? .25 : 0) + Math.sin(tSec * 2 + f.ph) * .03;
+      cx.scale(puff, puff); tail(-r * .9, s * .22, s * .18, c);
+      cx.fillStyle = c; cx.beginPath(); cx.arc(0, 0, r, 0, TAU); cx.fill();
+      cx.fillStyle = `hsl(${f.hue},85%,${L + 22}%)`; cx.beginPath(); cx.ellipse(r * .1, r * .35, r * .6, r * .4, 0, 0, TAU); cx.fill();
+      cx.fillStyle = `hsl(${f.hue + 30},70%,${L - 12}%)`; for (let i = 0; i < 6; i++) { cx.beginPath(); cx.arc(-r * .5 + (i % 3) * r * .35, -r * .45 + Math.floor(i / 3) * r * .3, r * .07, 0, TAU); cx.fill(); }
+      eye(r * .45, -r * .2, s * .09); cx.fillStyle = '#e8577a'; cx.beginPath(); cx.arc(r * .85, r * .15, s * .04, 0, TAU); cx.fill();
+    } else if (f.t === 'long') {
+      const rx = s * .55, ry = s * .18, c = `hsl(${f.hue},80%,${L}%)`;
+      tail(-rx * .95, s * .25, s * .17, c);
+      cx.fillStyle = c; body(rx, ry); cx.fill();
+      cx.fillStyle = `hsl(${f.hue + 40},90%,${L + 18}%)`; cx.beginPath(); cx.ellipse(-rx * .05, 0, rx * .85, ry * .22, 0, 0, TAU); cx.fill();
+      cx.fillStyle = c; cx.beginPath(); cx.moveTo(-rx * .2, -ry * .8); cx.lineTo(rx * .05, -ry * 1.7); cx.lineTo(rx * .25, -ry * .85); cx.fill();
+      eye(rx * .65, -ry * .25, s * .06); smile(rx * .8, ry * .2, s * .045);
+    } else { // octopus: wiggly legs, faces forward
+      cx.scale(f.face, 1);
+      const r = s * .36, c = `hsl(${f.hue},70%,${L + 2}%)`; cx.strokeStyle = c; cx.lineCap = 'round'; cx.lineWidth = s * .09;
+      for (let i = 0; i < 6; i++) { const lx = -r * .75 + i * r * .3; cx.beginPath(); cx.moveTo(lx, r * .4); for (let k = 1; k <= 5; k++) cx.lineTo(lx + Math.sin(tSec * 4 + i + k * .8) * s * .05 * k / 2, r * .4 + k * s * .1); cx.stroke(); }
+      cx.fillStyle = c; cx.beginPath(); cx.ellipse(0, -r * .1, r, r * .95, 0, 0, TAU); cx.fill();
+      [-1, 1].forEach(d => eye(d * r * .35, -r * .05, s * .085));
+      cx.fillStyle = 'hsla(345,95%,75%,.7)'; [-1, 1].forEach(d => { cx.beginPath(); cx.ellipse(d * r * .62, r * .25, s * .06, s * .035, 0, 0, TAU); cx.fill(); });
+      smile(0, r * .2, s * .07);
+    }
+    cx.restore();
   }
   function drawFish() {
     cx.fillStyle = `hsl(40,40%,${night() ? 16 : 32}%)`; cx.beginPath(); cx.moveTo(0, H);
     for (let x = 0; x <= W + 20; x += 20) cx.lineTo(x, H * .93 + Math.sin(x * .02) * 6); cx.lineTo(W, H); cx.closePath(); cx.fill();
+    drawCastle();
     cx.strokeStyle = `hsl(140,50%,${night() ? 22 : 38}%)`; cx.lineCap = 'round'; cx.lineWidth = 7;
-    for (let i = 0; i < 6; i++) { const x0 = W * (i + .5) / 6 + Math.sin(i * 7) * 20, h = H * (.18 + (i % 3) * .06); cx.beginPath(); cx.moveTo(x0, H * .95); for (let k = 1; k <= 8; k++) cx.lineTo(x0 + Math.sin(tSec * 1.4 + k * .6 + i) * k * 2.2, H * .95 - h * k / 8); cx.stroke(); }
-    fish.forEach(f => emo(f.ch, f.x, f.y, f.s, Math.max(-.3, Math.min(.3, f.vy * .08)) * -f.face, 1, f.face, 1));
+    for (let i = 0; i < 5; i++) { const x0 = W * [.06, .2, .34, .45, .95][i], h = H * (.16 + (i % 3) * .06); cx.beginPath(); cx.moveTo(x0, H * .95); for (let k = 1; k <= 8; k++) cx.lineTo(x0 + Math.sin(tSec * 1.4 + k * .6 + i) * k * 2.2, H * .95 - h * k / 8); cx.stroke(); }
+    fish.forEach(drawFishOne);
   }
+
 
 
   /* ---- drawing ---- */
