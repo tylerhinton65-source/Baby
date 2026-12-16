@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.54'; // keep in sync with version.json
+const APP_VERSION = '2.55'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -2202,6 +2202,7 @@ function fieldFocused() { const a = document.activeElement; return !!(a && /^(IN
 function pinTabs() {
   const t = $('#tabs'); if (!t) return;
   if (fieldFocused()) return;
+  const pm = document.getElementById('playMode'); if (pm && !pm.hidden) return; // games cover the bar; measure after exit
   // Rubber-band bounce past the top/bottom reports fake positions; don't "fix" the bar then.
   const maxY = document.documentElement.scrollHeight - innerHeight;
   if (window.scrollY < 0 || window.scrollY > maxY + 1) return;
@@ -2223,6 +2224,8 @@ addEventListener('scroll', () => { if (tabShift) requestAnimationFrame(pinTabs);
 document.addEventListener('touchend', () => { setTimeout(pinTabs, 450); }, { passive: true });
 let pinT = 0; document.addEventListener('touchstart', () => { const n = Date.now(); if (n - pinT > 500) { pinT = n; requestAnimationFrame(pinTabs); } }, { passive: true });
 addEventListener('pageshow', fixViewport);
+// Leaving Caleb's games: forget any shift measured while they were up and re-pin the bar.
+window.afterPlay = () => { tabShift = 0; const t = $('#tabs'); if (t) t.style.transform = ''; [60, 300, 800].forEach(ms => setTimeout(fixViewport, ms)); };
 setInterval(() => { if (themePref() === 'auto') applyTheme(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
 (async function start() {

@@ -774,6 +774,7 @@
     root.classList.remove('show', 'hint-off'); root.hidden = true; document.body.style.overflow = '';
     try { if (wake) wake.release(); } catch (_) {} wake = null;
     try { if (ac) { ac.close(); ac = null; } } catch (_) {}
+    try { if (window.afterPlay) window.afterPlay(); } catch (_) {}
   }
   window.SproutPlay = { open: openPlay, close, scene: k => { const i = SCENES.findIndex(s => s.k === k); if (i >= 0) setScene(i); } };
 })();
