@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.53'; // keep in sync with version.json
+const APP_VERSION = '2.54'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -2202,6 +2202,9 @@ function fieldFocused() { const a = document.activeElement; return !!(a && /^(IN
 function pinTabs() {
   const t = $('#tabs'); if (!t) return;
   if (fieldFocused()) return;
+  // Rubber-band bounce past the top/bottom reports fake positions; don't "fix" the bar then.
+  const maxY = document.documentElement.scrollHeight - innerHeight;
+  if (window.scrollY < 0 || window.scrollY > maxY + 1) return;
   const vv = window.visualViewport, visBottom = vv ? vv.offsetTop + vv.height : innerHeight;
   const base = t.getBoundingClientRect().bottom - tabShift; // where the bar would be with no correction
   const gap = Math.round(visBottom - base);
@@ -2217,6 +2220,7 @@ function fixViewport() {
 document.addEventListener('focusout', () => { setTimeout(fixViewport, 60); setTimeout(fixViewport, 350); setTimeout(fixViewport, 800); });
 if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(fixViewport, 60)); visualViewport.addEventListener('scroll', () => requestAnimationFrame(pinTabs)); }
 addEventListener('scroll', () => { if (tabShift) requestAnimationFrame(pinTabs); }, { passive: true });
+document.addEventListener('touchend', () => { setTimeout(pinTabs, 450); }, { passive: true });
 let pinT = 0; document.addEventListener('touchstart', () => { const n = Date.now(); if (n - pinT > 500) { pinT = n; requestAnimationFrame(pinTabs); } }, { passive: true });
 addEventListener('pageshow', fixViewport);
 setInterval(() => { if (themePref() === 'auto') applyTheme(); }, 60000);
