@@ -5,7 +5,7 @@
    To add a new kind of log later: add it to TYPES, give it a sheet in SHEETS,
    and (optionally) a line in describe() and dayTotals(). No database change needed. */
 
-const APP_VERSION = '2.65'; // keep in sync with version.json
+const APP_VERSION = '2.66'; // keep in sync with version.json
 const M = 60e3, H = 3600e3, D = 864e5;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -421,9 +421,14 @@ function dayRecord(kid, d0) {
   const ww = []; let c = w; for (const n of naps) { ww.push(n.start - c); c = n.end; } ww.push(bed.start - c);
   return { d0, w, naps, bed, ww, n: naps.length };
 }
+// Sleep goal: steady wake-up, last nap done by, and bedtime (minutes after midnight). Off unless a parent turns it on.
+const GOAL_DEF = { on: false, up: 420, nap: 960, bed: 1260 };
+const goalOf = kid => ({ ...GOAL_DEF, ...(kid.goal || {}) });
+const GOAL_GRACE = 30 * M;
+const BAD_NAP = 6 * H; // a "nap" longer than this is a logging slip: leave it in the log, skip that day when learning
 function sleepHistory(kid, days, offset = 0) {
   const out = [], t0 = sod(Date.now());
-  for (let i = 1 + offset; i <= days + offset; i++) { const r = dayRecord(kid, addDays(t0, -i)); if (r && r.bed) out.push(r); }
+  for (let i = 1 + offset; i <= days + offset; i++) { const r = dayRecord(kid, addDays(t0, -i)); if (r && r.bed && !r.naps.some(n => n.end - n.start > BAD_NAP)) out.push(r); }
   return out;
 }
 function resolvePlan(kid) {
@@ -469,18 +474,33 @@ function predict(kid) {
   const CATNAP = 25 * M;
   // After a short nap (under 40 min), sleep pressure builds faster, so the next window is ~12% shorter.
   const shortF = a => a && a.end && a.end - a.start < 40 * M ? 0.88 : 1;
+  const g = goalOf(kid), goal = g.on ? { up: d0 + g.up * M, nap: d0 + g.nap * M, bed: d0 + g.bed * M } : null;
+  // With a goal on, naps wrap up by the goal time (a late one gets at least 20 minutes).
+  const napCap = (st, en) => goal ? Math.min(en, Math.max(goal.nap, st + 20 * M)) : en;
   let items, next, total = Math.max(plan.n, naps.length), dropped = 0, catnap = 0, held = false;
   while (true) {
     items = [{ kind: 'wake', start: wake, actual: true }]; next = null; let cur = wake, prev = null;
     for (let i = 0; i < total; i++) {
       const a = naps[i];
-      if (a) { const end = a.end || Math.max(now, a.start + napAt(i)); items.push({ kind: 'nap', i, start: a.start, end, actual: true, running: !a.end }); cur = end; prev = a; continue; }
+      if (a) { const est = a.start + napAt(i), end = a.end || Math.max(now, napCap(a.start, est)); items.push({ kind: 'nap', i, start: a.start, end, actual: true, running: !a.end, wakeBy: !a.end && goal && est > goal.nap ? napCap(a.start, est) : undefined }); cur = end; prev = a; continue; }
       const isCat = catnap && i === total - 1;
       let s = cur + (isCat ? wwAt(Math.max(0, i - 1)) : wwAt(i)) * shortF(prev); const it = { kind: 'nap', i, start: s, actual: false, catnap: isCat || undefined };
       if (!next) { next = it; if (s < now) { it.overdue = true; s = now; } }
-      it.end = s + (isCat ? CATNAP : napAt(i)); items.push(it); cur = it.end; prev = null;
+      it.end = napCap(s, s + (isCat ? CATNAP : napAt(i))); items.push(it); cur = it.end; prev = null;
     }
     const bedIt = { kind: 'bed', start: cur + wwAt(Math.max(total, plan.n)) * shortF(prev), actual: false };
+    if (goal) {
+      // Too late in the day for another nap: skip it and go to bedtime.
+      if (!catnap && total > naps.length && total > 1 && Math.max(items[items.length - 1].start, next && next.overdue ? now : 0) > goal.nap + 90 * M) { total--; dropped++; next = null; continue; }
+      // Early day with room for it: a short catnap bridges to bedtime.
+      if (!catnap && !held && bedIt.start < goal.bed - 90 * M && Math.max(now, cur + wwAt(Math.max(0, total - 1))) < goal.nap + 75 * M) { catnap = 1; total++; continue; }
+      // Aim for the goal, up to 30 minutes early. Earlier still if he'd be up far past his usual window
+      // (a missed nap), and never too soon after a late nap.
+      const lastWW = wwAt(Math.max(total, plan.n)), lo = Math.min(goal.bed - 30 * M, Math.max(hardFloor, cur + lastWW * 1.4));
+      bedIt.start = Math.max(clamp(bedIt.start, lo, goal.bed), cur + Math.min(lastWW, 4 * H) * 0.6);
+      if (!next) { next = bedIt; if (bedIt.start < now) bedIt.overdue = true; }
+      items.push(bedIt); break;
+    }
     if (held || bedIt.start < hardFloor && catnap) { bedIt.start = Math.max(bedIt.start, hardFloor); held = true; }
     if (!next) { next = bedIt; if (bedIt.start < now) { bedIt.overdue = true; } }
     items.push(bedIt);
@@ -503,7 +523,7 @@ function predict(kid) {
     tip = 'This last nap is landing late. Option: skip it and do an earlier bedtime instead.';
   const runNap = running && !isNight(running) ? running : null;
   if (estWake && !tip) tip = `No wake-up logged today, so this guesses ${fmtTime(wake)}. Log it for better predictions.`;
-  return { state: runNap ? 'napping' : 'awake', items, next, plan, W, running: runNap, wake, tip, total };
+  return { state: runNap ? 'napping' : 'awake', items, next, plan, W, running: runNap, wake, tip, total, goal };
 }
 
 function transition(kid, n) {
@@ -679,9 +699,13 @@ function nextUpWidget(kid, p) {
   const morning = (now < d0 + wakeOff ? d0 : addDays(d0, 1)) + wakeOff;
   const nightNow = now >= d0 + bedOff + H || now < d0 + wakeOff - H;
   const inT = t => t - now < 2 * M ? 'now' : 'in ' + fmtDur(t - now);
+  const g = goalOf(kid), gUp = d0 + g.up * M, hr = new Date(now).getHours();
+  const lastNight = sleepsOf(kid).filter(e => e.end && isNight(e)).pop();
   let L = null; // [icon, ringFraction, headline, detail]
-  if (p.state === 'night') { const st = p.running.start; L = ['wake', clamp((now - st) / Math.max(1, morning - st), 0, 1), `Likely sleeping till ~${fmtTime(morning)}`, `asleep ${fmtDur(now - st)} so far · first feed after he wakes`]; }
-  else if (p.state === 'napping') { const it = (p.items || []).find(i => i.running); if (it) L = ['wake', clamp((now - it.start) / Math.max(1, it.end - it.start), 0, 1), `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : inT(it.end)}`, `around ${fmtTime(it.end)} · napping ${fmtDur(now - it.start)}`]; }
+  if (g.on && p.state === 'night' && now >= gUp + GOAL_GRACE && hr < 12) L = ['wake', 1, `Time to get ${name} up`, `goal is ${fmtTime(gUp)}–${fmtTime(gUp + GOAL_GRACE)} · keeps the day on track`];
+  else if (g.on && (p.state === 'awake' || p.state === 'nowake') && hr >= 3 && now < gUp && lastNight && now - lastNight.end < NIGHT_GAP) L = ['sleep', null, `Early wake: keep it dark till ${fmtTime(gUp)}`, 'give him a chance to go back down'.replace('him', name)];
+  else if (p.state === 'night') { const st = p.running.start; L = ['wake', clamp((now - st) / Math.max(1, morning - st), 0, 1), `Likely sleeping till ~${fmtTime(morning)}`, `asleep ${fmtDur(now - st)} so far · first feed after he wakes`]; }
+  else if (p.state === 'napping') { const it = (p.items || []).find(i => i.running); if (it && it.wakeBy) L = ['wake', clamp((now - it.start) / Math.max(1, it.wakeBy - it.start), 0, 1), now >= it.wakeBy ? `Time to wake ${name}` : `Wake ${name} by ${fmtTime(it.wakeBy)}`, `napping ${fmtDur(now - it.start)} · keeps bedtime near ${fmtTime(p.goal.bed)}`]; else if (it) L = ['wake', clamp((now - it.start) / Math.max(1, it.end - it.start), 0, 1), `Likely wakes up ${it.end - now < 2 * M ? 'any minute' : inT(it.end)}`, `around ${fmtTime(it.end)} · napping ${fmtDur(now - it.start)}`]; }
   else if (p.state === 'done') L = ['wake', null, `In bed · likely up around ${fmtTime(morning)}`, `bedtime was ${fmtTime(p.bed.start)}`];
   else if (p.state === 'nowake') L = nightNow ? ['wake', null, `Likely up around ${fmtTime(morning)}`, 'log night sleep to track it'] : ['wake', null, 'Log when he woke up', 'starts today\'s nap predictions'];
   else if (p.state === 'awake') {
@@ -764,6 +788,22 @@ function historyView(kid) {
   ${d0 !== today ? '<button class="btn ghost block sm" data-act="day-today" style="margin-top:4px">Jump to today</button>' : ''}`;
 }
 
+function goalCard(kid, p) {
+  const g = goalOf(kid), nm = esc(kid.name), T = clockFromMins;
+  const seg = `<div class="seg">${[[0, 'Off'], [1, 'On']].map(([v, l]) => `<button class="${!!v === !!g.on ? 'on' : ''}" data-act="goal-on" data-v="${v}">${l}</button>`).join('')}</div>`;
+  if (!g.on) return `<div class="card">${hd('wake', '#7c5cf0', 'Sleep goal')}${seg}<p class="small muted" style="margin:8px 0 0">Steers suggestions toward a steady day: up around ${T(g.up)}, last nap done by ${T(g.nap)}, bed around ${T(g.bed)}.</p></div>`;
+  const row = (k, ic, l, sub) => `<div class="goalr"><span class="sic ${ic}">${svgI(ic)}</span><div class="gl"><b>${l}</b><small>${sub}</small></div><button data-act="goal-step" data-k="${k}" data-d="-15" aria-label="${l} 15 minutes earlier">−</button><span class="gt">${T(g[k])}</span><button data-act="goal-step" data-k="${k}" data-d="15" aria-label="${l} 15 minutes later">+</button></div>`;
+  const days = g.since ? sleepHistory(kid, 7).filter(d => d.d0 >= g.since) : [];
+  const hit = f => days.filter(f).length, n = days.length;
+  const score = n ? `<div class="stats" style="margin-top:12px">${[
+    ['Up on time', hit(d => Math.abs(d.w - d.d0 - (g.up * M + GOAL_GRACE / 2)) <= 45 * M)],
+    ['Nap done on time', hit(d => !d.naps.length || d.naps[d.naps.length - 1].end - d.d0 <= g.nap * M + 15 * M)],
+    ['Bed on time', hit(d => Math.abs(d.bed.start - d.d0 - g.bed * M) <= GOAL_GRACE)],
+  ].map(([l, x]) => `<div class="stat"><b>${x}/${n}</b><span>${l}</span></div>`).join('')}</div>` : '<p class="small muted" style="margin:10px 0 0">Your score shows up here after the first full day.</p>';
+  return `<div class="card">${hd('wake', '#7c5cf0', 'Sleep goal')}${seg}<div class="goals">${row('up', 'wake', 'Up for the day', 'up to 30 min later is fine')}${row('nap', 'sleep', 'Last nap done by', `wake ${nm} if needed`)}${row('bed', 'sleep', 'Bedtime', 'within 30 min is fine')}</div>${score}
+    <p class="note" style="margin:10px 0 0">If ${nm} is melting down early, go to bed early or do a 15-minute catnap. Up before 6 several days in a row? Move bedtime 30 minutes later.</p></div>`;
+}
+
 function sleepView(kid) {
   const p = predict(kid), plan = p.plan, W = p.W, m = ageMonths(kid);
   const autoN = resolvePlan({ ...kid, napPlan: 'auto' }).n;
@@ -774,7 +814,7 @@ function sleepView(kid) {
       const cls = it.actual && !it.running ? 'done' : (it === p.next || it.running) ? 'now' : '';
       const lbl = it.kind === 'wake' ? 'Woke up' : it.kind === 'bed' ? 'Bedtime' : it.catnap ? 'Catnap' : `Nap ${it.i + 1}`;
       const tm = it.kind === 'wake' ? fmtTime(it.start) : it.kind === 'bed' ? (it.actual ? '' : '~') + fmtTime(it.start) : it.actual ? `${fmtTime(it.start)}–${it.running ? 'now' : fmtTime(it.end)}` : `~${fmtTime(it.start)}–${fmtTime(it.end)}`;
-      return `<li class="${cls}"><span class="sic ${it.kind}">${svgI(it.kind === 'wake' ? 'wake' : 'sleep')}</span><span class="lbl">${lbl}${it.overdue ? ' <span class="pill warn">ready now</span>' : ''}</span><span class="t">${tm}</span></li>`;
+      return `<li class="${cls}"><span class="sic ${it.kind}">${svgI(it.kind === 'wake' ? 'wake' : 'sleep')}</span><span class="lbl">${lbl}${it.overdue ? ' <span class="pill warn">ready now</span>' : it.wakeBy ? ` <span class="pill warn">wake by ${fmtTime(it.wakeBy)}</span>` : ''}</span><span class="t">${tm}</span></li>`;
     }).join('')}</ul>`;
   } else if (p.state === 'nowake') sched = `<p class="muted small">Log this morning's wake-up to see today's schedule.</p><button class="btn block" data-act="add" data-type="wake">Log wake-up time</button>`;
   else if (p.state === 'night') sched = `<p class="mid">Asleep for the night 🌙</p>`;
@@ -807,6 +847,7 @@ function sleepView(kid) {
   const bedM = median(h7.map(d => { let x = minsOfDay(d.bed.start); return x < 720 ? x + 1440 : x; }));
   const wakeM = median(h7.map(d => minsOfDay(d.w)));
   return `<div class="card">${hd('sleep', 'var(--c-sleep)', 'Nap plan')}<div class="seg">${opts}</div><p class="small muted" style="margin:8px 0 0">${plan.n} naps · ${how}</p></div>
+  ${goalCard(kid, p)}
   <div class="card navyc">${hd('wake', '#f3b815', "Today's schedule")}${sched}
     <p class="note" style="margin-top:10px">Wake windows: ${wwTxt}${W.samples ? ` · tuned from ${W.samples} day${W.samples > 1 ? 's' : ''} of ${esc(kid.name)}'s sleep` : ' · typical for age (gets smarter as you log)'}</p></div>
   <div class="card">${hd('insights', 'var(--c-bottle)', 'Last 7 days')}${h7.length ? `<div class="stats">
@@ -1644,7 +1685,7 @@ function vqAsk(text, kid) {
   if (has(/\bnext (nap|sleep)\b|\bnap next\b|\bwhen should (he|she|\w+) (nap|sleep|go down|go to bed)\b|\b(when|what time)\b.*\bbed ?time\b|\bbed ?time\b.*\b(when|tonight)\b/)) {
     const p = predict(kid);
     if (p.state === 'night') return A('Sleep', 'Asleep for the night', `since ${whenOf(p.running.start)}`);
-    if (p.state === 'napping') return A('Napping now', fmtDur(now - p.running.start), `since ${fmtTime(p.running.start)}`);
+    if (p.state === 'napping') { const r = (p.items || []).find(i => i.running); return A('Napping now', fmtDur(now - p.running.start), `since ${fmtTime(p.running.start)}${r && r.wakeBy ? ` · wake by ${fmtTime(r.wakeBy)}` : ''}`); }
     if (p.state === 'done') return A('Bedtime', 'Already in bed', `bedtime was ${fmtTime(p.bed.start)}`);
     if (p.state === 'nowake' || !p.next) return A('Next sleep', 'Not sure yet', 'Log his wake-up this morning and I can guess');
     const n = p.next, what = n.kind === 'bed' ? 'Bedtime' : 'Next nap';
@@ -1969,6 +2010,11 @@ const ACT = {
   },
   'rcal-go'() { if (!SH.a) return; S.tFrom = SH.a; S.tTo = SH.b || SH.a; S.trend = 'custom'; closeSheet(); window.scrollTo(0, 0); },
   plan(el) { const k = curKid(); k.napPlan = el.dataset.plan === 'auto' ? 'auto' : +el.dataset.plan; Store.save(k); },
+  'goal-on'(el) { const k = curKid(), on = el.dataset.v === '1', g = goalOf(k); if (g.on === on) return; k.goal = { ...g, on, since: on ? addDays(sod(Date.now()), 1) : g.since }; Store.save(k); },
+  'goal-step'(el) {
+    const k = curKid(), g = goalOf(k), f = el.dataset.k, [lo, hi] = { up: [300, 600], nap: [780, 1110], bed: [1080, 1380] }[f];
+    k.goal = { ...g, [f]: clamp(g[f] + +el.dataset.d, lo, hi) }; Store.save(k);
+  },
   theme(el) { LS.set('look', el.dataset.v); render(); },
   talk(el) { const v = el.dataset.v; LS.set('talk', v); render(); if (v !== 'off') vqSay(v === 'all' ? 'Okay. I’ll answer questions and confirm what you log.' : 'Okay. I’ll read answers out loud.', true); else try { speechSynthesis.cancel(); } catch (e) { } },
   'kid-menu'() {

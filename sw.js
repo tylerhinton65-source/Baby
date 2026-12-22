@@ -1,5 +1,5 @@
 // Bump VERSION on every change (and version.json + APP_VERSION in app.js).
-const VERSION = 'baby-v75';
+const VERSION = 'baby-v76';
 const FILES = ['./', 'index.html', 'styles.css?v=2.65', 'app.js?v=2.65', 'play.js?v=2.65', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

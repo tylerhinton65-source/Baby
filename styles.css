@@ -997,3 +997,16 @@ button.tday:active{background:rgba(0,0,0,.05)}
 #playMode .pm-name{position:absolute;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));text-align:center;color:#fff;font:900 18px system-ui;opacity:0;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.4)}
 #playMode .pm-name.fade{animation:pmname 1.8s ease-out}
 @keyframes pmname{0%,40%{opacity:1}100%{opacity:0}}
+
+/* sleep goal */
+.goals{margin-top:8px}
+.goalr{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.goalr:last-child{border-bottom:0}
+.goalr .sic{width:30px;height:30px;flex:none;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--c-sleep)}
+.goalr .sic.wake{color:var(--c-wake)}
+.goalr .sic .svi{width:18px;height:18px}
+.goalr .gl{flex:1;min-width:0;line-height:1.25}
+.goalr .gl b{display:block;font-size:14px}
+.goalr .gl small{color:var(--sub);font-size:12px}
+.goalr button{width:40px;height:40px;flex:none;border-radius:12px;background:var(--soft);font-size:20px;font-weight:800;color:inherit}
+.goalr .gt{min-width:62px;text-align:center;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
