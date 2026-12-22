@@ -1,5 +1,5 @@
 /* Sprout Play mode: a full-screen color toy for little fingers.
-   Thirteen scenes (sparkles, ball, sun, bubbles, jellyfish, peekaboo, pond, fingerpaint,
+   Fourteen scenes (sparkles, ball, sun, toucan, bubbles, jellyfish, peekaboo, pond, fingerpaint,
    fireflies, blocks, black & white, garden, fish tank). Every touch leaves a glowing trail, taps pop bursts and shapes, and big multi-finger
    scrunches bloom and shift the background. Silent by default, so music keeps playing.
    Hold the lock in the top-left corner for 2 seconds to leave. */
@@ -75,6 +75,7 @@
     cx.globalCompositeOperation = 'source-over';
     if (k === 'bw') { cx.fillStyle = `rgba(0,0,0,${a})`; cx.fillRect(0, 0, W, H); return; }
     if (k === 'garden') { cx.fillStyle = `hsla(100,42%,${night() ? 13 : 36}%,${a})`; cx.fillRect(0, 0, W, H); return; }
+    if (k === 'toucan') { cx.fillStyle = `hsla(168,50%,${night() ? 12 : 27}%,${a})`; cx.fillRect(0, 0, W, H); return; }
     const l = (night() ? 6 : 11) + (k === 'pond' || k === 'fish' ? (night() ? 3 : 9) : 0);
     cx.fillStyle = `hsla(${bgHue},55%,${l}%,${a})`; cx.fillRect(0, 0, W, H);
   }
@@ -125,6 +126,7 @@
       if (st === 'water') { const b = -Math.PI / 2 + r(-1.1, 1.1), v = r(2, 5.5); parts.push({ k: 'drop', x, y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, g: .22, r: r(2.5, 5.5), hue: r(188, 205), life: 1, decay: r(.018, .03) }); }
       else if (st === 'bubble') { if (i % 2) continue; parts.push({ k: 'bub', x: x + r(-8, 8), y: y + r(-8, 8), vx: r(-.8, .8), vy: r(-2.2, -.5), g: -.02, r: r(3, 9), hue: r(185, 210), life: 1, decay: r(.008, .014) }); }
       else if (st === 'petal') parts.push({ k: 'petal', x, y, vx: Math.cos(a) * s * .8, vy: Math.sin(a) * s * .8 - 1, g: .05, rot: Math.random() * 6.28, vr: r(-.1, .1), r: r(4, 8), hue: [345, 330, 45, 300, 20, 95][Math.floor(Math.random() * 6)], life: 1, decay: r(.008, .013) });
+      else if (st === 'feather') { if (i % 2) continue; feathers(x, y, 1); }
       else if (st === 'conf') parts.push({ k: 'conf', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, g: .15, rot: Math.random() * 6.28, vr: r(-.25, .25), r: r(3, 6), hue: hue + r(-60, 60), life: 1, decay: r(.012, .02) });
       else if (st === 'spark') { for (let j = 0; j < 2 && parts.length < CAP; j++) { const b = Math.random() * 6.283, v = r(2.5, 6); parts.push({ k: 'spark', x, y, vx: Math.cos(b) * v, vy: Math.sin(b) * v, g: .06, r: r(1.5, 2.6), hue: [48, 55, 40, 60, 30][Math.floor(Math.random() * 5)], life: 1, decay: r(.018, .028) }); } }
       else if (st === 'heart') parts.push({ k: 'heart', x, y, vx: Math.cos(a) * s * .6, vy: Math.sin(a) * s * .6 - 1, g: -.01, rot: r(-1, 1), r: r(5, 9), hue: [340, 350, 0, 320][Math.floor(Math.random() * 4)], life: 1, decay: r(.012, .018) });
@@ -139,11 +141,13 @@
     else if (q.k === 'conf') { cx.save(); cx.translate(q.x, q.y); cx.rotate(q.rot); cx.scale(1, Math.cos(q.rot * 2)); cx.fillStyle = `hsla(${q.hue},85%,${L + 5}%,${a})`; cx.fillRect(-q.r, -q.r * .5, q.r * 2, q.r); cx.restore(); }
     else if (q.k === 'heart') { cx.save(); cx.translate(q.x, q.y); cx.rotate(q.rot * .3); cx.fillStyle = `hsla(${q.hue},85%,${L + 8}%,${a})`; path('heart', q.r); cx.fill(); cx.restore(); }
     else if (q.k === 'spark') { cx.globalCompositeOperation = 'lighter'; cx.strokeStyle = `hsla(${q.hue},100%,${70 + q.life * 15}%,${a})`; cx.lineWidth = q.r; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(q.x, q.y); cx.lineTo(q.x - q.vx * 3, q.y - q.vy * 3); cx.stroke(); cx.globalCompositeOperation = 'source-over'; }
+    else if (q.k === 'feather') { cx.save(); cx.translate(q.x, q.y); cx.rotate(Math.sin(q.rot * 3) * .9); cx.fillStyle = `hsla(${q.hue},85%,${L}%,${a})`; cx.beginPath(); cx.ellipse(0, 0, q.r, q.r * .34, 0, 0, 6.283); cx.fill(); cx.strokeStyle = `rgba(255,255,255,${a * .6})`; cx.lineWidth = 1.3; cx.beginPath(); cx.moveTo(-q.r * 1.3, 0); cx.lineTo(q.r * .7, 0); cx.stroke(); cx.restore(); }
+    else if (q.k === 'zzz') { cx.fillStyle = `rgba(255,255,255,${a * .8})`; cx.font = `900 ${Math.max(10, q.r * (1.6 - q.life * .6))}px system-ui`; cx.textAlign = 'center'; cx.fillText('z', q.x, q.y); }
     else if (q.k === 'dirt') { cx.fillStyle = `hsla(28,45%,${night() ? 20 : 30}%,${a})`; cx.beginPath(); cx.arc(q.x, q.y, q.r, 0, 6.283); cx.fill(); }
   }
   function shape(x, y, hue) {
-    const kinds = scene() === 'face' ? ['heart'] : ['star', 'heart', 'circle', 'flower'];
-    shapes.push({ x, y, hue, kind: kinds[Math.floor(Math.random() * kinds.length)], s: 0, max: scene() === 'face' ? 26 + Math.random() * 14 : 46 + Math.random() * 30, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .04, life: 1 });
+    const kinds = scene() === 'face' || scene() === 'toucan' ? ['heart'] : ['star', 'heart', 'circle', 'flower'];
+    shapes.push({ x, y, hue, kind: kinds[Math.floor(Math.random() * kinds.length)], s: 0, max: scene() === 'face' || scene() === 'toucan' ? 26 + Math.random() * 14 : 46 + Math.random() * 30, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .04, life: 1 });
   }
   function bloom() {
     if (!ptrs.size) return;
@@ -163,6 +167,7 @@
     { k: 'sparkle', ic: '✨', name: 'Sparkles', bg: null },
     { k: 'ball', ic: '🔴', name: 'Bouncy ball', bg: 228, fx: 'conf' },
     { k: 'face', ic: '🌞', name: 'Sunny', bg: 255, fx: 'sun' },
+    { k: 'toucan', ic: '🦜', name: 'Toucan', bg: 165, fx: 'feather' },
     { k: 'bubbles', ic: '🫧', name: 'Bubbles', bg: 200, fx: 'bubble' },
     { k: 'jelly', ic: '🪼', name: 'Jellyfish', bg: 212, fx: 'bubble' },
     { k: 'peek', ic: '🙈', name: 'Peekaboo', bg: 280, fx: 'heart' },
@@ -189,7 +194,7 @@
     bubbles = []; for (let i = 0; i < 9; i++) bubbles.push(newBubble(true));
     jelly = { x: W / 2, y: H * .45, vx: 0, vy: 0, s: M() * .15, hue: 300, ph: 0, glow: 0, happy: 0, spin: 0, tx: W / 2, ty: H * .45, wander: 0 };
     babies = [0, 1, 2].map(i => ({ x: W / 2 + (i - 1) * 40, y: H * .7, hue: 180 + i * 50, ph: i * 1.7 }));
-    peekInit(); pondInit(); paint = []; fliesInit(); blocksInit(); bwInit(); gardenInit(); fishInit();
+    peekInit(); pondInit(); paint = []; fliesInit(); blocksInit(); bwInit(); gardenInit(); fishInit(); toucanInit();
   }
   function setScene(i) {
     scIx = (i + SCENES.length) % SCENES.length;
@@ -207,6 +212,7 @@
     if (k === 'bubbles') popAt(p.x, p.y, 0);
     if (k === 'jelly') { if (Math.hypot(p.x - jelly.x, p.y - jelly.y) < jelly.s * 1.3) tickleJelly(); }
     if (k === 'peek') peekTap(p);
+    if (k === 'toucan') toucanTap(p.x, p.y);
     if (k === 'pond') pondTap(p.x, p.y, false);
     if (k === 'paint') paintAdd(p.x, p.y, p.x + .1, p.y, p.hue);
     if (k === 'blocks') blockDrop(p.x, p.y);
@@ -223,6 +229,7 @@
     if (k === 'jelly' && Math.hypot(p.x - jelly.x, p.y - jelly.y) < jelly.s * 1.1 && jelly.glow < .3) tickleJelly();
     if (k === 'paint') paintAdd(p.x - p.vx, p.y - p.vy, p.x, p.y, p.hue);
     if (k === 'blocks') blockSwipe(p);
+    if (k === 'toucan') toucanMove(p);
     if (k === 'garden' && moleHit(p.x, p.y)) moleTap();
     if (k === 'garden' && (p.gd = (p.gd || 0) + Math.hypot(p.vx, p.vy)) > 140) { p.gd = 0; gardenPop(p.x, p.y); }
   }
@@ -233,6 +240,7 @@
     if (k === 'bubbles') { popAt(x, y, 170); for (let i = 0; i < 2; i++) bubbles.push(newBubble(false, x + (Math.random() - .5) * 80, y)); }
     if (k === 'jelly') { tickleJelly(); jelly.spin = 1; jelly.hue += 60; }
     if (k === 'peek') { peek.wig = 1; }
+    if (k === 'toucan') toucanBloom();
     if (k === 'pond') pondTap(x, y, true);
     if (k === 'paint') paintSplat(x, y);
     if (k === 'flies') fliesScatter(x, y);
@@ -432,6 +440,7 @@
     else if (k === 'bw') { updBw(dt); drawBw(); }
     else if (k === 'garden') { updGarden(dt); drawGarden(); }
     else if (k === 'fish') { updFish(dt); drawFish(); }
+    else if (k === 'toucan') { updToucan(dt); drawToucan(); }
   }
   /* ================= more scenes ================= */
   const EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -1008,6 +1017,181 @@
     fish.forEach(drawFishOne);
   }
 
+
+  /* --- toucan --- */
+  // Tap the beak: squawk and a new beak color. Tummy: giggles. Head: crest pops up. Tail or feet: flap and hop.
+  // Tap anywhere else: a fruit grows there and he catches it. Every 5th fruit: rainbow burp and a dance.
+  // Whole hand: he flies a loop. Left alone he hops, dances, and finally dozes off.
+  const BEAKS = [28, 8, 340, 300, 265, 205, 170, 95, 48], FRUIT = ['berry', 'orange', 'plum', 'banana', 'melon'];
+  let tou = {}, fruits = [];
+  function toucanInit() {
+    fruits = [];
+    tou = { x: W / 2, y: H * .5, S: 100, dir: 1, turn: 1, lx: 0, ly: 0, blink: 0, nb: 2, beak: 0, clack: 0, giggle: 0, crest: 0, flap: 0, hop: 0, fly: 0, dance: 0, gulp: 0, burp: 0, ate: 0, hueIx: 0, hue: 28, idle: 0, next: 7, sleep: 0, zz: 0, petAt: 0 };
+  }
+  const touLocal = (x, y) => [(x - tou.x) / tou.S * tou.dir, (y - tou.y) / tou.S];
+  function touZone(x, y) {
+    const [a, b] = touLocal(x, y);
+    if (a > .2 && a < 1.4 && b > -.85 && b < .05) return 'beak';
+    if (Math.hypot(a, b + .5) < .5) return 'head';
+    if (Math.hypot((a + .08) / .62, (b - .38) / .72) < 1) return 'tummy';
+    if (Math.abs(a + .2) < .6 && b > .9 && b < 1.8) return 'tail';
+    return null;
+  }
+  const touBeakTip = () => ({ x: tou.x + tou.dir * tou.S * .95, y: tou.y - tou.S * .36 });
+  function feathers(x, y, n) {
+    for (let i = 0; i < n && parts.length < CAP; i++) parts.push({ k: 'feather', x, y, vx: rnd(-3, 3), vy: rnd(-3.5, 0), g: .035, rot: rnd(0, TAU), vr: rnd(-.06, .06), r: rnd(8, 14), hue: pick(BEAKS), life: 1, decay: rnd(.007, .011) });
+  }
+  function squawk() {
+    tou.clack = 1;
+    const a = audio(); if (!a) return;
+    [0, .17].forEach(d => { // two soft, froggy toucan croaks
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + d;
+      o.type = 'triangle'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(300, t + .13);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(night() ? .06 : .13, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .15);
+      o.connect(g).connect(a.destination); o.start(t); o.stop(t + .18);
+    });
+  }
+  function touWake() { const t = tou; t.idle = 0; t.next = 7; if (t.sleep > .5) { t.crest = 1; t.hop = 1; } t.sleep = 0; }
+  function toucanTap(x, y) {
+    const t = tou, z = touZone(x, y); touWake();
+    if (z === 'beak') { t.hueIx = (t.hueIx + 1) % BEAKS.length; squawk(); }
+    else if (z === 'head') { t.crest = 1; feathers(x, y, 3); }
+    else if (z === 'tummy') { t.giggle = 1; shape(x, y - 20, 340); }
+    else if (z === 'tail') { t.flap = 1; t.hop = 1; feathers(x, y, 5); }
+    else { if (!t.fly) t.dir = x < t.x ? -1 : 1; addFruit(x, y); }
+  }
+  function addFruit(x, y) { if (fruits.length < 5) fruits.push({ x, y, x0: x, y0: y, t: 0, k: pick(FRUIT), rot: rnd(-.4, .4), s: M() * .06 }); }
+  function toucanMove(p) {
+    const z = touZone(p.x, p.y); touWake();
+    if (z === 'tummy' || z === 'head') { if (tSec - tou.petAt > .5) { tou.petAt = tSec; tou.giggle = 1; if (shapes.length < 4) shape(p.x, p.y - 20, 340); } }
+    else if (!z && (p.fr = (p.fr || 0) + Math.hypot(p.vx, p.vy)) > 170) { p.fr = 0; addFruit(p.x, p.y); }
+  }
+  function toucanBloom() { touWake(); if (!tou.fly) { tou.fly = .001; squawk(); feathers(tou.x, tou.y, 12); } }
+  function updToucan(dt) {
+    const t = tou, dec = (k, r) => { t[k] = Math.max(0, t[k] - r * dt); };
+    t.S = Math.min(W * .33, H * .2);
+    const px = W / 2, py = H * .5; let sc = 1;
+    if (t.fly > 0) {
+      t.fly += dt / 60 / 3.6;
+      if (t.fly >= 1) { t.fly = 0; t.hop = .6; t.dir = 1; }
+      else {
+        const u = t.fly * t.fly * (3 - 2 * t.fly), a = u * TAU * 2, w = Math.sin(u * Math.PI);
+        t.x = px + Math.sin(a) * W * .27 * Math.min(1, w * 1.6); t.y = py - Math.abs(Math.sin(a / 2)) * H * .2 * Math.min(1, w * 1.6) - w * H * .04; t.dir = Math.cos(a) >= 0 ? 1 : -1; sc = 1 - .3 * w; t.flap = 1;
+        if (Math.random() < .12 * dt) feathers(t.x, t.y + t.S * .4, 1);
+      }
+    }
+    if (!t.fly) { t.x = px + (t.dance > 0 ? Math.sin(tSec * 7) * t.S * .12 : 0); t.y = py - Math.sin(t.hop * Math.PI) * t.S * .35 - (t.dance > 0 ? Math.abs(Math.sin(tSec * 7)) * t.S * .1 : 0); }
+    t.S *= sc;
+    t.turn += (t.dir - t.turn) * Math.min(1, .22 * dt);
+    dec('clack', .022); dec('giggle', .014); dec('crest', .012); dec('flap', .02); dec('hop', .035); dec('dance', 1 / 160); dec('gulp', .03); dec('burp', .02); dec('blink', .12);
+    t.nb -= dt / 60; if (t.nb <= 0) { t.blink = 1; t.nb = rnd(2, 5); }
+    // beak color glides to the new one; while dancing it runs through the rainbow
+    if (t.dance > 0) t.hue = (t.hue + 5 * dt) % 360;
+    else t.hue = (t.hue + ((((BEAKS[t.hueIx] - t.hue) % 360) + 540) % 360 - 180) * .12 * dt + 360) % 360;
+    // eyes and head follow the nearest finger
+    let tx = t.x + t.dir * t.S * 2, ty = t.y - t.S * .5 + Math.sin(tSec * .7) * t.S;
+    if (ptrs.size) { let bd = 1e9; ptrs.forEach(p => { const d = Math.hypot(p.x - t.x, p.y - t.y); if (d < bd) { bd = d; tx = p.x; ty = p.y; } }); if (!t.fly && Math.abs(tx - t.x) > t.S * 1.3) t.dir = tx < t.x ? -1 : 1; }
+    const ex = (tx - t.x) * t.dir, ey = ty - (t.y - t.S * .55), ed = Math.hypot(ex, ey) || 1;
+    t.lx += (ex / ed - t.lx) * .2 * dt; t.ly += (ey / ed - t.ly) * .2 * dt;
+    // fruit: grow where it was touched, then swoop to the beak
+    let want = 0; const tip = touBeakTip();
+    for (let i = fruits.length - 1; i >= 0; i--) {
+      const f = fruits[i]; f.t += dt / 60; const u = Math.max(0, (f.t - .45) / .75);
+      if (u > 0) { const e = Math.min(1, u * u * (3 - 2 * Math.min(1, u))); f.x = f.x0 + (tip.x - f.x0) * e; f.y = f.y0 + (tip.y - f.y0) * e - Math.sin(e * Math.PI) * H * .1; f.rot += .12 * dt; if (u > .35) want = 1; }
+      if (u >= 1) {
+        fruits.splice(i, 1); t.gulp = 1; t.clack = .3; t.ate++; burst(tip.x, tip.y, 40, 3); blip(t.ate);
+        if (t.ate % 5 === 0) { // rainbow burp, then a happy dance
+          t.burp = 1; t.dance = 1;
+          for (let j = 0; j < 14 && parts.length < CAP; j++) parts.push({ k: j % 2 ? 'heart' : 'bub', x: tip.x, y: tip.y, vx: t.dir * rnd(1, 6), vy: rnd(-4, .5), g: -.02, rot: rnd(-1, 1), r: rnd(7, 14), hue: j * 26, life: 1, decay: rnd(.008, .012) });
+          chord();
+        }
+      }
+    }
+    const open = Math.max(want, t.burp > .3 ? 1 : 0, t.clack > 0 ? Math.abs(Math.sin(t.clack * 9.4)) * .9 : 0, t.giggle > .2 ? .35 + Math.sin(tSec * 22) * .15 : 0);
+    t.beak += (open - t.beak) * Math.min(1, .35 * dt);
+    // left alone: do something cute by himself, and nap after a while
+    if (ptrs.size || fruits.length || t.fly) t.idle = 0; else t.idle += dt / 60;
+    if (t.idle > 30) {
+      t.sleep = Math.min(1, t.sleep + .01 * dt); t.zz -= dt / 60;
+      if (t.sleep >= 1 && t.zz <= 0) { t.zz = 1.3; parts.push({ k: 'zzz', x: t.x + t.dir * t.S * .3, y: t.y - t.S, vx: t.dir * .7, vy: -1.1, g: -.012, r: t.S * .2, hue: 200, life: 1, decay: .007 }); }
+    } else if (t.idle > t.next) { t.next = t.idle + rnd(5, 8); pick([() => { t.hop = 1; t.flap = 1; }, () => { t.crest = 1; }, () => { t.clack = 1; }, () => { t.dir *= -1; }, () => { t.dance = .6; }])(); }
+  }
+  function drawJungle() {
+    const L = night() ? 14 : 30, leaf = (x, y, len, rot, h, l) => {
+      cx.save(); cx.translate(x, y); cx.rotate(rot); cx.fillStyle = `hsl(${h},48%,${l}%)`; cx.beginPath(); cx.moveTo(0, 0); cx.quadraticCurveTo(len * .5, -len * .34, len, 0); cx.quadraticCurveTo(len * .5, len * .34, 0, 0); cx.fill();
+      cx.strokeStyle = `hsla(${h},50%,${l + 12}%,.6)`; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(len * .08, 0); cx.lineTo(len * .88, 0); cx.stroke(); cx.restore();
+    };
+    const m = M(), sw = Math.sin(tSec * .8) * .04;
+    for (let i = 0; i < 5; i++) { // big leaves fanning out of each corner
+      leaf(-10, -10, m * .52, .1 + i * .34 + sw, 130 + i * 8, L - 4 + (i % 2) * 6);
+      leaf(W + 10, -10, m * .52, Math.PI - .1 - i * .34 - sw, 138 + i * 7, L - 4 + (i % 2) * 6);
+      leaf(-10, H + 10, m * .56, -.1 - i * .34 - sw, 125 + i * 8, L - 2 + (i % 2) * 6);
+      leaf(W + 10, H + 10, m * .56, Math.PI + .1 + i * .34 + sw, 120 + i * 9, L - 2 + (i % 2) * 6);
+    }
+    // the branch he sits on
+    const S = Math.min(W * .33, H * .2), by = H * .5 + S * 1.16;
+    cx.lineCap = 'round'; cx.strokeStyle = `hsl(25,42%,${night() ? 18 : 34}%)`; cx.lineWidth = S * .24;
+    cx.beginPath(); cx.moveTo(-20, by + S * .22); cx.quadraticCurveTo(W / 2, by - S * .16, W + 20, by + S * .12); cx.stroke();
+    cx.strokeStyle = `hsl(28,45%,${night() ? 25 : 45}%)`; cx.lineWidth = S * .06;
+    cx.beginPath(); cx.moveTo(-20, by + S * .16); cx.quadraticCurveTo(W / 2, by - S * .23, W + 20, by + S * .05); cx.stroke();
+    leaf(W * .12, by, S * .5, -.9 + sw, 110, L + 8); leaf(W * .9, by, S * .5, -2.2 - sw, 115, L + 8);
+  }
+  function drawFruit(f) {
+    const L = night() ? 45 : 58, g = Math.min(1, f.t / .3), s = f.s * (g < 1 ? g * (1.6 - .6 * g) : 1);
+    if (s <= 0) return;
+    const c = (x, y, r, col) => { cx.fillStyle = col; cx.beginPath(); cx.arc(x, y, r, 0, TAU); cx.fill(); };
+    cx.save(); cx.translate(f.x, f.y); cx.rotate(f.rot);
+    if (f.k === 'banana') { cx.strokeStyle = `hsl(50,95%,${L}%)`; cx.lineCap = 'round'; cx.lineWidth = s * .75; cx.beginPath(); cx.arc(0, -s * .6, s * 1.05, Math.PI * .15, Math.PI * .85); cx.stroke(); }
+    else if (f.k === 'melon') { cx.fillStyle = `hsl(130,55%,${L - 18}%)`; cx.beginPath(); cx.arc(0, -s * .4, s * 1.35, 0, Math.PI); cx.fill(); cx.fillStyle = `hsl(352,85%,${L + 4}%)`; cx.beginPath(); cx.arc(0, -s * .4, s * 1.08, 0, Math.PI); cx.fill(); [-.5, 0, .5].forEach(d => c(d * s, -s * (d ? .1 : -.15), s * .1, '#2b1d2e')); }
+    else if (f.k === 'berry') [[-.45, .25], [.45, .25], [0, -.45]].forEach(([a, b]) => { c(a * s, b * s, s * .62, `hsl(345,85%,${L - 4}%)`); c((a - .18) * s, (b - .2) * s, s * .14, 'rgba(255,255,255,.75)'); });
+    else { c(0, 0, s, f.k === 'orange' ? `hsl(28,95%,${L - 2}%)` : `hsl(285,55%,${L - 6}%)`); c(-s * .35, -s * .35, s * .22, 'rgba(255,255,255,.6)'); cx.fillStyle = `hsl(110,50%,${L - 18}%)`; cx.beginPath(); cx.ellipse(s * .25, -s, s * .38, s * .17, -.4, 0, TAU); cx.fill(); }
+    cx.restore();
+  }
+  function drawToucan() {
+    drawJungle();
+    const t = tou, S = t.S, n = night(), ink = n ? '#1a1826' : '#262238', ink2 = n ? '#2b2840' : '#3d3757', L = n ? 46 : 58;
+    const ell = (x, y, a, b, r, col) => { cx.fillStyle = col; cx.beginPath(); cx.ellipse(x, y, a, b, r, 0, TAU); cx.fill(); };
+    fruits.forEach(f => { if (f.t < .5) drawFruit(f); });
+    cx.save(); cx.translate(t.x, t.y);
+    const br = Math.sin(tSec * 2) * .012, tw = Math.abs(t.turn) < .12 ? (t.turn < 0 ? -.12 : .12) : t.turn;
+    cx.scale(S * tw, S); cx.rotate(Math.sin(tSec * 26) * t.giggle * .05 + (t.dance > 0 ? Math.sin(tSec * 7) * .12 : 0) + (t.fly ? .3 : 0));
+    // tail
+    [[-.42, .5, ink], [-.3, .42, ink2], [-.2, .36, `hsl(355,75%,${L - 8}%)`]].forEach(([x, r, col], i) => ell(x, 1.22 - i * .06, .13, .5, r + Math.sin(tSec * 3 + i) * .04 + t.flap * .15, col));
+    // far wing shows while flapping
+    const fl = t.flap > 0 ? Math.sin(tSec * 24) * Math.min(1, t.flap * 2) : 0;
+    if (t.flap > .05) { cx.save(); cx.translate(.2, .1); cx.rotate(-1.3 - fl * .7); ell(.42, 0, .5, .2, 0, ink2); cx.restore(); }
+    // body and tummy
+    const g = 1 + t.gulp * .08 * Math.sin(t.gulp * 9) + br;
+    ell(-.08, .38, .56 * g, .74, .12, ink); ell(.14, .5, .3 * g, .48, .1, n ? '#3a3654' : '#4a4468');
+    // feet
+    if (!t.fly) [-.12, .16].forEach(x => { cx.strokeStyle = `hsl(205,55%,${L}%)`; cx.lineCap = 'round'; cx.lineWidth = .07; [-.1, 0, .1].forEach(d => { cx.beginPath(); cx.moveTo(x, 1.04); cx.lineTo(x + d, 1.2); cx.stroke(); }); });
+    // near wing
+    cx.save(); cx.translate(-.24, .12); cx.rotate(1.25 + fl * 1.5 + (t.flap > .05 ? .9 : 0) + Math.sin(tSec * 30) * t.giggle * .08); ell(.42, 0, .5, .22, 0, ink2); [.5, .68].forEach((x, i) => ell(x, .04, .2, .1, .2, i ? `hsl(195,70%,${L - 8}%)` : `hsl(215,55%,${L - 14}%)`)); cx.restore();
+    // head: nods with the look direction, sinks when asleep
+    cx.save(); cx.translate(0, -.42 + t.sleep * .12); cx.rotate(t.ly * .14 * (1 - t.sleep) + t.sleep * .4 - t.burp * .3 - (t.beak > .6 ? .08 : 0));
+    // crest
+    for (let i = 0; i < 4; i++) { cx.save(); cx.rotate(-.75 + i * .26 - t.crest * .15); ell(0, -.4 - t.crest * .2, .06 + t.crest * .03, .14 + t.crest * .18, 0, t.crest > .05 ? `hsl(${(t.hue + i * 45) % 360},85%,${L}%)` : ink); cx.restore(); }
+    ell(0, 0, .46, .44, 0, ink);
+    ell(.12, .2, .34, .36, .2, n ? '#d8cfa4' : '#fff3c4'); ell(.1, .42, .24, .1, .15, `hsl(48,95%,${L}%)`);
+    // beak: two halves hinged at the face
+    const half = up => {
+      cx.save(); cx.translate(.32, .02); cx.rotate(up ? -t.beak * .3 : t.beak * .34);
+      const gr = cx.createLinearGradient(0, up ? -.32 : 0, 0, up ? .05 : .26); gr.addColorStop(0, `hsl(${t.hue + (up ? 22 : 0)},95%,${L + (up ? 6 : -2)}%)`); gr.addColorStop(1, `hsl(${t.hue},92%,${L - (up ? 2 : 10)}%)`);
+      const shapePath = () => { cx.beginPath(); if (up) { cx.moveTo(-.04, .02); cx.lineTo(-.04, -.2); cx.bezierCurveTo(.25, -.46, .85, -.36, .98, .1); cx.quadraticCurveTo(.98, .16, .9, .1); cx.quadraticCurveTo(.5, 0, -.04, .02); } else { cx.moveTo(-.04, .02); cx.quadraticCurveTo(.45, .02, .84, .1); cx.quadraticCurveTo(.5, .26, -.04, .2); } cx.closePath(); };
+      cx.fillStyle = gr; shapePath(); cx.fill(); cx.save(); cx.clip(); ell(up ? 1 : .9, .06, .2, .26, 0, ink); if (up) ell(.38, -.24, .26, .035, .02, 'rgba(255,255,255,.45)'); cx.restore(); cx.restore();
+    };
+    if (t.beak > .05) { cx.fillStyle = '#8a2f2f'; cx.beginPath(); cx.moveTo(.28, .02); cx.lineTo(.62, .02 - t.beak * .1); cx.lineTo(.62, .02 + t.beak * .14); cx.closePath(); cx.fill(); cx.save(); cx.translate(.32, .04); cx.rotate(t.beak * .2); ell(.26, 0, .24, .045, 0, '#ff8fa3'); cx.restore(); }
+    half(false); half(true);
+    // eye
+    ell(.12, -.1, .23, .23, 0, `hsl(190,75%,${L + 4}%)`);
+    cx.strokeStyle = '#1b1530'; cx.lineCap = 'round'; cx.lineWidth = .05;
+    if (t.sleep > .5) { cx.beginPath(); cx.arc(.12, -.13, .12, Math.PI * .15, Math.PI * .85); cx.stroke(); }
+    else if (t.giggle > .2 || t.dance > 0) { cx.beginPath(); cx.arc(.12, -.05, .12, Math.PI * 1.15, Math.PI * 1.85); cx.stroke(); }
+    else { const o = Math.max(.08, 1 - t.blink); ell(.12, -.1, .16, .16 * o, 0, '#fff'); if (o > .3) { const x = .12 + t.lx * .05, y = -.1 + t.ly * .05; ell(x, y, .1, .1, 0, '#1b1530'); ell(x - .03, y - .035, .035, .035, 0, '#fff'); } }
+    ell(.06, .2, .1, .065, 0, `hsla(350,90%,70%,${.5 + t.giggle * .35})`);
+    cx.restore(); cx.restore();
+    fruits.forEach(f => { if (f.t >= .5) drawFruit(f); });
+  }
 
 
   /* ---- drawing ---- */
