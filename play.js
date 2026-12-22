@@ -75,7 +75,7 @@
     cx.globalCompositeOperation = 'source-over';
     if (k === 'bw') { cx.fillStyle = `rgba(0,0,0,${a})`; cx.fillRect(0, 0, W, H); return; }
     if (k === 'garden') { cx.fillStyle = `hsla(100,42%,${night() ? 13 : 36}%,${a})`; cx.fillRect(0, 0, W, H); return; }
-    if (k === 'toucan') { cx.fillStyle = `hsla(168,50%,${night() ? 12 : 27}%,${a})`; cx.fillRect(0, 0, W, H); return; }
+    if (k === 'toucan') { cx.fillStyle = `hsla(168,50%,${night() ? 12 : 27}%,1)`; cx.fillRect(0, 0, W, H); return; }
     const l = (night() ? 6 : 11) + (k === 'pond' || k === 'fish' ? (night() ? 3 : 9) : 0);
     cx.fillStyle = `hsla(${bgHue},55%,${l}%,${a})`; cx.fillRect(0, 0, W, H);
   }
@@ -1166,7 +1166,7 @@
   };
   // Beak shape at s (0 = face, 1 = tip); open swings the halves apart around the hinge.
   function touBeakAt(s, up, open) {
-    const z = up ? s * .74 : s * .6, y = up ? -.1 - .1 * Math.sin(s * 2.2) + .25 * Math.pow(s, 2.5) : .07 + .03 * s, a = up ? -open * .42 : open * .42;
+    const z = up ? s * .74 : s * .6, y = up ? -.1 - .1 * Math.sin(s * 2.2) + .25 * Math.pow(s, 2.5) : .07 + .03 * s - .06 * s * s, a = up ? -open * .42 : open * .42;
     return { y: .08 + y * Math.cos(a) + z * Math.sin(a), z: .32 + z * Math.cos(a) - y * Math.sin(a), rw: (up ? .235 : .19) * (1 - .72 * Math.pow(s, 1.7)), rh: (up ? .19 : .095) * (1 - .68 * Math.pow(s, 1.8)) };
   }
   const touHeadK = () => 1 + tou.near * .4, touHeadY = () => -.42 + tou.sleep * .1 + tou.near * .12, touPit = () => tou.ly * .22 * (1 - tou.sleep) + tou.sleep * .45 - tou.burp * .35;
@@ -1187,15 +1187,14 @@
       if (hi) { const r = Math.max(w, h), g = cx.createRadialGradient(p.x - w * .35, p.y - h * .45, r * .05, p.x, p.y, r * 1.05); g.addColorStop(0, hi); g.addColorStop(1, col); col = g; }
       ell(p.x, p.y, w, h, 0, col);
     };
-    // rows of little U-shaped feathers lying on a round surface (center c, radii q); only the side we can see is drawn
-    const scales = (c, q, yw, pit, els, az0, az1, step, w, col, lw) => {
-      cx.strokeStyle = col; cx.lineWidth = lw || .014; cx.lineCap = 'round'; cx.beginPath();
-      els.forEach((el, i) => { for (let a = az0 + (i % 2) * step / 2; a <= az1 + .001; a += step) {
-        const ce = Math.cos(el), nx = Math.sin(a) * ce, ny = Math.sin(el), nz = Math.cos(a) * ce, v = nz * Math.cos(yw) - nx * Math.sin(yw); if (v < .22) continue;
-        const p = touPr(c[0] + q[0] * nx, c[1] + q[1] * ny, c[2] + q[2] * nz, yw, pit), h = w * Math.min(1, v * 1.3);
-        cx.moveTo(p.x - h, p.y - w * .35); cx.quadraticCurveTo(p.x - h * .75, p.y + w * .65, p.x, p.y + w * .7); cx.quadraticCurveTo(p.x + h * .75, p.y + w * .65, p.x + h, p.y - w * .35);
-      } }); cx.stroke();
-    };
+    // one feather mark, the same size and color everywhere; ang turns it to follow a wing
+    const RIP = n ? 'rgba(190,185,235,.16)' : 'rgba(215,210,255,.26)';
+    const mark = (x, y, k, ang) => { cx.save(); cx.translate(x, y); if (ang) cx.rotate(ang); cx.scale(k, 1); cx.beginPath(); cx.moveTo(-.045, -.018); cx.quadraticCurveTo(-.036, .032, 0, .034); cx.quadraticCurveTo(.036, .032, .045, -.018); cx.restore(); cx.strokeStyle = RIP; cx.lineWidth = .015; cx.lineCap = 'round'; cx.stroke(); };
+    // staggered rows on a round surface (center c, radii q); marks fade out of view before they reach the edge
+    const scales = (c, q, yw, pit, els, mid, cols, step) => els.forEach((el, i) => { for (let j = 0; j < cols + i % 2; j++) {
+      const a = mid + (j - (cols + i % 2 - 1) / 2) * step, ce = Math.cos(el), nx = Math.sin(a) * ce, ny = Math.sin(el), nz = Math.cos(a) * ce, v = nz * Math.cos(yw) - nx * Math.sin(yw); if (v < .42) continue;
+      const p = touPr(c[0] + q[0] * nx, c[1] + q[1] * ny, c[2] + q[2] * nz, yw, pit); mark(p.x, p.y, Math.min(1, .35 + v * .8), 0);
+    } });
     // a fringe of soft feather tips along the bottom of the bib
     const fringe = (el, w, h, col, yw, pit) => { for (let a = -1.25; a <= 1.26; a += .25) {
       const nx = Math.sin(a) * Math.cos(el), nz = Math.cos(a) * Math.cos(el), v = nz * Math.cos(yw) - nx * Math.sin(yw); if (v < .02) continue;
@@ -1211,35 +1210,29 @@
     /* body */
     const g = 1 + t.gulp * .08 * Math.sin(t.gulp * 9) + Math.sin(tSec * 2) * .012, body = [];
     body.push([0, () => blob(0, .4, 0, .55 * g, .74, .5 * g, by, 0, ink, inkHi)]);
-    body.push([.005, () => scales([0, .4, 0], [.54, .73, .49], by, 0, [-.2, .2, .6], 1.7, 4.6, .5, .065, n ? 'rgba(130,125,180,.13)' : 'rgba(150,140,205,.2)')]);
-    body.push([zOf(0, .5, .2, by) + .01, () => { blob(0, .52, .19, .37 * g, .54, .35 * g, by, 0, n ? '#3a3654' : '#4f4870', n ? '#4b4668' : '#7a719f'); scales([0, .52, .19], [.36, .53, .34], by, 0, [-.05, .35, .75], -.8, .8, .53, .05, n ? 'rgba(160,150,205,.14)' : 'rgba(205,196,240,.22)'); }]);
+    body.push([.005, () => scales([0, .4, 0], [.54, .73, .49], by, 0, [-.2, .15, .5], Math.PI, 3, .5)]);
+    body.push([zOf(0, .5, .2, by) + .01, () => { blob(0, .52, .19, .37 * g, .54, .35 * g, by, 0, n ? '#3a3654' : '#4f4870', n ? '#4b4668' : '#7a719f'); scales([0, .52, .19], [.36, .53, .34], by, 0, [-.25, .1, .45, .8], 0, 3, .55); }]);
     [[-.12, ink], [.12, ink], [0, `hsl(355,75%,${L - 8}%)`]].forEach(([x, col], i) => body.push([zOf(x, 1, -.45, by) + (i === 2 ? .02 : 0) - .03, () => {
       for (let j = 0; j <= 22; j++) { const u = j / 22; blob(x * (1 + u * .7), .85 + u * .72, -.34 - u * .3 - (i === 2 ? .04 : 0), .1 + u * .03, .1, .06, by, 0, col); }
-      const bk = Math.cos(by) < 0 ? -.07 : .07, a = touPr(x, .9, -.34 + bk, by), e = touPr(x * 1.7, 1.55, -.62 + bk, by), light = i === 2 ? 'rgba(255,190,170,.55)' : 'rgba(160,150,215,.5)';
+      const bk = Math.cos(by) < 0 ? -.07 : .07, a = touPr(x * 1.25, 1.12, -.44 + bk, by), e = touPr(x * 1.7, 1.55, -.62 + bk, by), light = i === 2 ? 'rgba(255,190,170,.55)' : 'rgba(160,150,215,.5)';
       cx.strokeStyle = light; cx.lineCap = 'round'; cx.lineWidth = .016; cx.beginPath(); cx.moveTo(a.x, a.y); cx.lineTo(e.x, e.y);
-      for (let j = 1; j < 6; j++) { const u = j / 6, mx = a.x + (e.x - a.x) * u, my = a.y + (e.y - a.y) * u; cx.moveTo(mx - .06, my + .05); cx.lineTo(mx, my); cx.lineTo(mx + .06, my + .05); } cx.stroke();
+      for (let j = 1; j < 5; j++) { const u = j / 5, mx = a.x + (e.x - a.x) * u, my = a.y + (e.y - a.y) * u; cx.moveTo(mx - .042, my + .035); cx.lineTo(mx, my); cx.lineTo(mx + .042, my + .035); } cx.stroke();
     }]));
     // wings: folded at his sides, or swinging out when he flaps
     const fl = t.flap > .02 ? Math.min(1, t.flap * 2) : 0, wa = .06 + fl * (1.35 + Math.sin(tSec * 24) * .75) + Math.abs(Math.sin(tSec * 30)) * t.giggle * .2;
     [-1, 1].forEach(d => body.push([zOf(d * .5, .35, 0, by) + .06, () => {
+      const len = .86 + fl * .15, dx = d * Math.sin(wa), dy = Math.cos(wa), nx = d * Math.cos(wa), ny = -Math.sin(wa), cb = Math.cos(by), sb = Math.sin(by);
+      const at = (u, out, z) => touPr(d * .43 + dx * u * len + nx * out, .02 + dy * u * len + ny * out, -.04 - u * .1 + z, by), wid = u => .07 + .07 * Math.sin(Math.PI * (.2 + u * .72));
+      [-1, 1, 0].forEach(k => { for (let j = 0; j <= 9; j++) { const u = .8 + j * .036, p = at(u + (k ? 0 : .05), k * (.045 + fl * .05 * j / 9), -k * .08); ell(p.x, p.y, .055, .055, 0, `hsl(${k ? 203 : 198},75%,${L - (k ? 12 : 4)}%)`); } }); // loose tips
       for (let j = 0; j <= 26; j++) {
-        const u = j / 26, len = .86 + fl * .15, w = Math.sin(Math.PI * (.2 + u * .72));
-        blob(d * (.43 + Math.sin(wa) * u * len), 0 + Math.cos(wa) * u * len + .02, -.04 - u * .1, .07 + .07 * w, .07 + .08 * w, .1 + .2 * w, by, 0, u < .5 ? ink2 : u < .75 ? `hsl(215,55%,${L - 14}%)` : `hsl(195,72%,${L - 7}%)`);
+        const u = j / 26, w = Math.sin(Math.PI * (.2 + u * .72));
+        blob(d * .43 + dx * u * len, .02 + dy * u * len, -.04 - u * .1, .07 + .07 * w, .07 + .08 * w, .1 + .2 * w, by, 0, u < .5 ? ink2 : u < .75 ? `hsl(215,55%,${L - 14}%)` : `hsl(195,72%,${L - 7}%)`);
       }
-      const len = .86 + fl * .15, dx = d * Math.sin(wa), dy = Math.cos(wa), nx = d * Math.cos(wa), ny = -Math.sin(wa), cb = Math.cos(by), nz = -nx * Math.sin(by);
-      const at = (u, out, z) => touPr(d * .43 + dx * u * len + nx * out, .02 + dy * u * len + ny * out, -.04 - u * .1 + z, by);
-      // loose feather tips at the end of the wing
-      [-1, 0, 1].forEach(k => { for (let j = 0; j <= 7; j++) { const u = .8 + j * .035, p = at(u + (k ? 0 : .05), k * (.045 + fl * .05 * j / 7), -k * .07); ell(p.x, p.y, .055, .055, 0, `hsl(${k ? 200 : 190},75%,${L - 9 + (k ? 0 : 9)}%)`); } });
-      // layered rows, on the face of the wing that points at us
-      const row = (u, side) => {
-        const w = .07 + .08 * Math.sin(Math.PI * (.2 + u * .72)), rz = .1 + .2 * Math.sin(Math.PI * (.2 + u * .72)), dip = .075;
-        cx.strokeStyle = u < .45 ? 'rgba(165,155,215,.25)' : u < .7 ? 'rgba(140,190,255,.32)' : 'rgba(205,245,255,.35)'; cx.lineWidth = .016; cx.lineCap = 'round'; cx.beginPath();
-        for (let q = -1; q < 1; q += side ? .5 : 1) {
-          const a = side ? at(u, w * .9, q * rz * .68) : at(u, q * w * .62, (cb > 0 ? 1 : -1) * rz * .9), b = side ? at(u, w * .9, (q + .5) * rz * .68) : at(u, (q + 1) * w * .62, (cb > 0 ? 1 : -1) * rz * .9);
-          cx.moveTo(a.x, a.y); const ddx = (dx * cb) * dip * 1.8, ddy = dy * dip * 1.8; cx.quadraticCurveTo((a.x + b.x) / 2 + ddx, (a.y + b.y) / 2 + ddy, b.x, b.y);
-        } cx.stroke();
-      };
-      [.24, .5, .76].forEach(u => row(u, nz > .45));
+      const ang = Math.atan2(-dx * cb, dy);
+      [.2, .4, .62, .86].forEach((u, i) => {
+        const w = wid(u), rz = .1 + .2 * Math.sin(Math.PI * (.2 + u * .72)), A = Math.sqrt(w * w * cb * cb + rz * rz * sb * sb), m = Math.max(1, Math.floor(A / .075) - i % 2), p = at(u, 0, 0);
+        for (let q = 0; q < m; q++) { const o = (q - (m - 1) / 2) * .115; mark(p.x + Math.cos(ang) * o, p.y + Math.sin(ang) * o, 1, ang); }
+      });
     }]));
     if (!t.fly) [-.18, .18].forEach(x => body.push([Math.cos(by) > -.2 ? .5 : -.5, () => { const p = touPr(x, 1.08, .12, by); cx.strokeStyle = `hsl(205,55%,${L}%)`; cx.lineCap = 'round'; cx.lineWidth = .075; [-.11, 0, .11].forEach(q => { const e = touPr(x + q, 1.22, .24, by); cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(e.x, e.y); cx.stroke(); ell(e.x, e.y + .035, .022, .035, 0, '#1b1530'); const mx = (p.x + e.x) / 2, my = (p.y + e.y) / 2; ell(mx, my, .026, .01, 0, 'rgba(255,255,255,.5)'); ell(mx + (e.x - mx) * .5, my + (e.y - my) * .5, .024, .009, 0, 'rgba(255,255,255,.4)'); }); }]));
     run(body);
@@ -1249,13 +1242,13 @@
     cx.translate(0, touHeadY()); cx.scale(hk, hk); cx.rotate(t.sleep * .12);
     for (let i = 0; i < 4; i++) head.push([-.2 + i * .01, () => { const z = .2 - i * .15, p = touPr(0, -.36 - t.crest * .12, z, yaw, pit); cx.save(); cx.translate(p.x, p.y); cx.rotate((-.1 - i * .12) * Math.sin(yaw) + (i - 1.5) * .34 * Math.cos(yaw)); ell(0, -.08 - t.crest * .1, .06 + t.crest * .035, .14 + t.crest * .18, 0, t.crest > .05 ? `hsl(${(t.hue + i * 45) % 360},85%,${L}%)` : ink); cx.restore(); }]);
     head.push([0, () => blob(0, 0, 0, .47, .44, .45, yaw, 0, ink, inkHi)]);
-    head.push([.004, () => { const c = n ? 'rgba(130,125,180,.13)' : 'rgba(160,150,215,.2)'; scales([0, 0, 0], [.46, .43, .44], yaw, 0, [-.4, 0, .4], 1.9, 4.4, .5, .055, c); }]);
-    head.push([zOf(0, .16, .15, yaw, pit) + .01, () => { fringe(1.02, .062, .1, `hsl(8,85%,${L - 4}%)`, yaw, pit); fringe(.86, .066, .1, `hsl(38,96%,${L - 2}%)`, yaw, pit); fringe(.68, .068, .1, `hsl(48,98%,${L + 6}%)`, yaw, pit); blob(0, .13, .15, .35, .29, .34, yaw, pit, n ? '#cbbf92' : '#ffe9a6', n ? '#e0d8b2' : '#fffbe6'); scales([0, .13, .15], [.34, .28, .33], yaw, pit, [.62], -.9, .9, .45, .04, 'rgba(225,170,60,.25)', .012); }]);
+    head.push([.004, () => scales([0, 0, 0], [.46, .43, .44], yaw, 0, [-.4, 0, .4], Math.PI, 3, .5)]);
+    head.push([zOf(0, .16, .15, yaw, pit) + .01, () => { fringe(1.02, .062, .1, `hsl(8,85%,${L - 4}%)`, yaw, pit); fringe(.86, .066, .1, `hsl(38,96%,${L - 2}%)`, yaw, pit); fringe(.68, .068, .1, `hsl(48,98%,${L + 6}%)`, yaw, pit); blob(0, .13, .14, .4, .3, .36, yaw, pit, n ? '#cbbf92' : '#ffe9a6', n ? '#e0d8b2' : '#fffbe6'); }]);
     // eyes and cheeks sit on the round surface, so they slide around the side as he turns
     [-1, 1].forEach(d => {
       const a = d * .72 + yaw, v = Math.cos(a), x = Math.sin(a) * .43, y = -.155 + .36 * Math.sin(pit) * v;
-      if (v > .06) head.push([v * .4, () => {
-        cx.save(); cx.translate(x, y); cx.scale(Math.min(1, v * 1.15), 1);
+      if (v > .24) head.push([v * .4, () => {
+        cx.save(); cx.translate(x, y); cx.scale(Math.min(1, (v - .22) * 1.6), Math.min(1, (v - .22) * 3.2)); // the far eye tucks away behind the beak
         ell(0, .003, .216, .225, 0, `hsl(28,92%,${L + 2}%)`); ell(0, 0, .2, .21, 0, `hsl(192,75%,${L}%)`); ell(-.02, -.03, .17, .17, 0, `hsl(188,80%,${L + 9}%)`);
         cx.strokeStyle = '#1b1530'; cx.lineCap = 'round'; cx.lineWidth = .05;
         if (t.sleep > .5) { cx.beginPath(); cx.arc(0, -.03, .11, Math.PI * .15, Math.PI * .85); cx.stroke(); }
@@ -1263,8 +1256,13 @@
         else { const o = Math.max(.08, 1 - t.blink); ell(0, 0, .15, .155 * o, 0, '#fff'); if (o > .3) { const px = t.lx * .045, py = t.ly * .045; ell(px, py, .115, .12, 0, '#5a3216'); ell(px, py + .03, .09, .08, 0, '#a8642a'); ell(px, py, .082, .088, 0, '#1b1530'); ell(px - .035, py - .042, .038, .04, 0, '#fff'); ell(px + .038, py + .045, .019, .019, 0, 'rgba(255,255,255,.85)'); ell(px + .045, py - .03, .011, .011, 0, 'rgba(255,255,255,.7)'); } }
         cx.restore();
       }]);
-      const a2 = d * .95 + yaw, v2 = Math.cos(a2);
-      if (v2 > .06) head.push([v2 * .38, () => ell(Math.sin(a2) * .42, .15 + .3 * Math.sin(pit) * v2, .1 * v2, .065, 0, `hsla(350,90%,70%,${.55 + t.giggle * .35})`)]);
+      const ca = d * (.92 + .24 * Math.abs(Math.sin(yaw))), cv = Math.cos(ca + yaw);
+      if (cv > .05) head.push([v * .4 - .01 + .2, () => { // blush: a soft round glow resting on the cream part of his face
+        const p = touPr(.385 * Math.sin(ca), .24, .14 + .35 * Math.cos(ca), yaw, pit), q = Math.min(1, .55 + cv * .5);
+        const f = touPr(0, .13, .14, yaw, pit), fw = Math.hypot(.4 * Math.cos(yaw), .36 * Math.sin(yaw)) * f.k;
+        cx.save(); cx.beginPath(); cx.ellipse(f.x, f.y, fw, .3 * f.k, 0, 0, TAU); cx.clip(); cx.translate(p.x, p.y); cx.scale(q, .82); const g2 = cx.createRadialGradient(0, 0, 0, 0, 0, .105), al = (n ? .5 : .62) + t.giggle * .3;
+        g2.addColorStop(0, `hsla(352,92%,70%,${al})`); g2.addColorStop(.55, `hsla(352,92%,71%,${al * .8})`); g2.addColorStop(1, 'hsla(352,92%,72%,0)'); ell(0, 0, .105, .105, 0, g2); cx.restore();
+      }]);
     });
     // beak: two stacks of rounded slices, so it points out of the screen when he faces us
     head.push([zOf(0, .05, .6, yaw, pit) + (Math.cos(yaw) > 0 ? .3 : -.1), () => {
@@ -1275,7 +1273,8 @@
       half(false);
       if (op > .05) for (let j = 0; j <= 10; j++) { const s = j / 10; blob(0, .1 + s * op * .12, .36 + s * .38, .1 * (1 - s * .3), .035, .04, yaw, pit, `hsl(350,100%,${L + 12 + s * 8}%)`); }
       half(true);
-      if (fwd) { cx.strokeStyle = 'rgba(255,255,255,.42)'; cx.lineWidth = .05; cx.lineCap = cx.lineJoin = 'round'; cx.beginPath(); for (let j = 3; j <= 18; j++) { const b = touBeakAt(j / N, true, op), p = touPr(-.05, b.y - b.rh * .62, b.z, yaw, pit); cx.lineTo(p.x, p.y); } cx.stroke(); }
+      const tipP = touBeakAt(1, true, op), tp = touPr(0, tipP.y, tipP.z, yaw, pit), b0 = touBeakAt(.07, true, op), bp = touPr(0, b0.y - b0.rh * .7, b0.z, yaw, pit), clear = Math.hypot(tp.x - bp.x, tp.y - bp.y) > .2 && (tp.y > bp.y || Math.abs(tp.x) > .3); // tip isn't covering the top of the beak
+      if (fwd && clear) { cx.strokeStyle = 'rgba(255,255,255,.42)'; cx.lineWidth = .05; cx.lineCap = cx.lineJoin = 'round'; cx.beginPath(); for (let j = 3; j <= 18; j++) { const b = touBeakAt(j / N, true, op), p = touPr(-.05, b.y - b.rh * .62, b.z, yaw, pit); cx.lineTo(p.x, p.y); } cx.stroke(); }
       if (fwd) {
         [-1, 1].forEach(d => {
           const side = .35 * Math.cos(yaw) - d * Math.sin(yaw); // how much this side of the beak faces us
@@ -1283,9 +1282,9 @@
             cx.strokeStyle = `hsla(${t.hue - 12},90%,${L - 26}%,.55)`; cx.lineWidth = .014; cx.beginPath();
             for (let j = 0; j < 7; j++) { const b = touBeakAt(.2 + j * .085, true, op), p = touPr(d * b.rw * .9, b.y + b.rh * .42, b.z, yaw, pit), q = touPr(d * b.rw * .97, b.y + b.rh * .12, b.z - .015, yaw, pit); cx.moveTo(p.x, p.y); cx.lineTo(q.x, q.y); } cx.stroke();
           }
-          if (side > -.1) { const b = touBeakAt(.07, true, op), p = touPr(d * .11, b.y - b.rh * .72, b.z + .06, yaw, pit); ell(p.x, p.y, .02, .013, d * .4, `hsl(${t.hue - 14},80%,${L - 32}%)`); }
+          if (side > -.1 && clear) { const b = touBeakAt(.07, true, op), p = touPr(d * .11, b.y - b.rh * .72, b.z + .06, yaw, pit); ell(p.x, p.y, .02, .013, d * .4, `hsl(${t.hue - 14},80%,${L - 32}%)`); }
         });
-        const b = touBeakAt(.93, true, op), p = touPr(-.02, b.y - b.rh * .4, b.z + .05, yaw, pit); ell(p.x - .012, p.y - .012, .026, .016, -.4, 'rgba(255,255,255,.55)'); // shine on the tip
+        const b = touBeakAt(.92, true, op), p = touPr(0, b.y - b.rh * .35, b.z, yaw, pit); ell(p.x - .012 * Math.cos(yaw), p.y, .022, .014, -.3, 'rgba(255,255,255,.5)'); // shine on the tip
       }
     }]);
     run(head);
