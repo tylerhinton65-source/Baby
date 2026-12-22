@@ -1211,8 +1211,8 @@
     /* body */
     const g = 1 + t.gulp * .08 * Math.sin(t.gulp * 9) + Math.sin(tSec * 2) * .012, body = [];
     body.push([0, () => blob(0, .4, 0, .55 * g, .74, .5 * g, by, 0, ink, inkHi)]);
-    body.push([.005, () => scales([0, .4, 0], [.54, .73, .49], by, 0, [-.35, -.1, .15, .4, .65, .9], 1.1, 5.2, .34, .075, n ? 'rgba(130,125,180,.25)' : 'rgba(150,140,205,.4)')]);
-    body.push([zOf(0, .5, .2, by) + .01, () => { blob(0, .52, .19, .37 * g, .54, .35 * g, by, 0, n ? '#3a3654' : '#4f4870', n ? '#4b4668' : '#7a719f'); scales([0, .52, .19], [.36, .53, .34], by, 0, [-.25, .02, .29, .56, .83, 1.08], -1.1, 1.1, .36, .06, n ? 'rgba(160,150,205,.28)' : 'rgba(205,196,240,.5)'); }]);
+    body.push([.005, () => scales([0, .4, 0], [.54, .73, .49], by, 0, [-.2, .2, .6], 1.7, 4.6, .5, .065, n ? 'rgba(130,125,180,.13)' : 'rgba(150,140,205,.2)')]);
+    body.push([zOf(0, .5, .2, by) + .01, () => { blob(0, .52, .19, .37 * g, .54, .35 * g, by, 0, n ? '#3a3654' : '#4f4870', n ? '#4b4668' : '#7a719f'); scales([0, .52, .19], [.36, .53, .34], by, 0, [-.05, .35, .75], -.8, .8, .53, .05, n ? 'rgba(160,150,205,.14)' : 'rgba(205,196,240,.22)'); }]);
     [[-.12, ink], [.12, ink], [0, `hsl(355,75%,${L - 8}%)`]].forEach(([x, col], i) => body.push([zOf(x, 1, -.45, by) + (i === 2 ? .02 : 0) - .03, () => {
       for (let j = 0; j <= 22; j++) { const u = j / 22; blob(x * (1 + u * .7), .85 + u * .72, -.34 - u * .3 - (i === 2 ? .04 : 0), .1 + u * .03, .1, .06, by, 0, col); }
       const bk = Math.cos(by) < 0 ? -.07 : .07, a = touPr(x, .9, -.34 + bk, by), e = touPr(x * 1.7, 1.55, -.62 + bk, by), light = i === 2 ? 'rgba(255,190,170,.55)' : 'rgba(160,150,215,.5)';
@@ -1233,13 +1233,13 @@
       // layered rows, on the face of the wing that points at us
       const row = (u, side) => {
         const w = .07 + .08 * Math.sin(Math.PI * (.2 + u * .72)), rz = .1 + .2 * Math.sin(Math.PI * (.2 + u * .72)), dip = .075;
-        cx.strokeStyle = u < .45 ? 'rgba(165,155,215,.55)' : u < .7 ? 'rgba(140,190,255,.6)' : 'rgba(205,245,255,.65)'; cx.lineWidth = .016; cx.lineCap = 'round'; cx.beginPath();
+        cx.strokeStyle = u < .45 ? 'rgba(165,155,215,.25)' : u < .7 ? 'rgba(140,190,255,.32)' : 'rgba(205,245,255,.35)'; cx.lineWidth = .016; cx.lineCap = 'round'; cx.beginPath();
         for (let q = -1; q < 1; q += side ? .5 : 1) {
           const a = side ? at(u, w * .9, q * rz * .68) : at(u, q * w * .62, (cb > 0 ? 1 : -1) * rz * .9), b = side ? at(u, w * .9, (q + .5) * rz * .68) : at(u, (q + 1) * w * .62, (cb > 0 ? 1 : -1) * rz * .9);
           cx.moveTo(a.x, a.y); const ddx = (dx * cb) * dip * 1.8, ddy = dy * dip * 1.8; cx.quadraticCurveTo((a.x + b.x) / 2 + ddx, (a.y + b.y) / 2 + ddy, b.x, b.y);
         } cx.stroke();
       };
-      [.14, .28, .42, .56, .7, .84].forEach(u => row(u, nz > .45));
+      [.24, .5, .76].forEach(u => row(u, nz > .45));
     }]));
     if (!t.fly) [-.18, .18].forEach(x => body.push([Math.cos(by) > -.2 ? .5 : -.5, () => { const p = touPr(x, 1.08, .12, by); cx.strokeStyle = `hsl(205,55%,${L}%)`; cx.lineCap = 'round'; cx.lineWidth = .075; [-.11, 0, .11].forEach(q => { const e = touPr(x + q, 1.22, .24, by); cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(e.x, e.y); cx.stroke(); ell(e.x, e.y + .035, .022, .035, 0, '#1b1530'); const mx = (p.x + e.x) / 2, my = (p.y + e.y) / 2; ell(mx, my, .026, .01, 0, 'rgba(255,255,255,.5)'); ell(mx + (e.x - mx) * .5, my + (e.y - my) * .5, .024, .009, 0, 'rgba(255,255,255,.4)'); }); }]));
     run(body);
@@ -1249,15 +1249,14 @@
     cx.translate(0, touHeadY()); cx.scale(hk, hk); cx.rotate(t.sleep * .12);
     for (let i = 0; i < 4; i++) head.push([-.2 + i * .01, () => { const z = .2 - i * .15, p = touPr(0, -.36 - t.crest * .12, z, yaw, pit); cx.save(); cx.translate(p.x, p.y); cx.rotate((-.1 - i * .12) * Math.sin(yaw) + (i - 1.5) * .34 * Math.cos(yaw)); ell(0, -.08 - t.crest * .1, .06 + t.crest * .035, .14 + t.crest * .18, 0, t.crest > .05 ? `hsl(${(t.hue + i * 45) % 360},85%,${L}%)` : ink); cx.restore(); }]);
     head.push([0, () => blob(0, 0, 0, .47, .44, .45, yaw, 0, ink, inkHi)]);
-    head.push([.004, () => { const c = n ? 'rgba(130,125,180,.25)' : 'rgba(160,150,215,.42)'; scales([0, 0, 0], [.46, .43, .44], yaw, 0, [-.95, -.7], -3.1, 3.1, .42, .055, c); scales([0, 0, 0], [.46, .43, .44], yaw, 0, [-.42, -.14, .14, .42, .7], 1.35, 4.95, .36, .06, c); }]);
-    head.push([zOf(0, .16, .15, yaw, pit) + .01, () => { fringe(1.02, .062, .1, `hsl(8,85%,${L - 4}%)`, yaw, pit); fringe(.86, .066, .1, `hsl(38,96%,${L - 2}%)`, yaw, pit); fringe(.68, .068, .1, `hsl(48,98%,${L + 6}%)`, yaw, pit); blob(0, .13, .15, .35, .29, .34, yaw, pit, n ? '#cbbf92' : '#ffe9a6', n ? '#e0d8b2' : '#fffbe6'); scales([0, .13, .15], [.34, .28, .33], yaw, pit, [.45, .75], -1.2, 1.2, .36, .045, 'rgba(225,170,60,.4)', .012); }]);
+    head.push([.004, () => { const c = n ? 'rgba(130,125,180,.13)' : 'rgba(160,150,215,.2)'; scales([0, 0, 0], [.46, .43, .44], yaw, 0, [-.4, 0, .4], 1.9, 4.4, .5, .055, c); }]);
+    head.push([zOf(0, .16, .15, yaw, pit) + .01, () => { fringe(1.02, .062, .1, `hsl(8,85%,${L - 4}%)`, yaw, pit); fringe(.86, .066, .1, `hsl(38,96%,${L - 2}%)`, yaw, pit); fringe(.68, .068, .1, `hsl(48,98%,${L + 6}%)`, yaw, pit); blob(0, .13, .15, .35, .29, .34, yaw, pit, n ? '#cbbf92' : '#ffe9a6', n ? '#e0d8b2' : '#fffbe6'); scales([0, .13, .15], [.34, .28, .33], yaw, pit, [.62], -.9, .9, .45, .04, 'rgba(225,170,60,.25)', .012); }]);
     // eyes and cheeks sit on the round surface, so they slide around the side as he turns
     [-1, 1].forEach(d => {
       const a = d * .72 + yaw, v = Math.cos(a), x = Math.sin(a) * .43, y = -.155 + .36 * Math.sin(pit) * v;
       if (v > .06) head.push([v * .4, () => {
         cx.save(); cx.translate(x, y); cx.scale(Math.min(1, v * 1.15), 1);
         ell(0, .003, .216, .225, 0, `hsl(28,92%,${L + 2}%)`); ell(0, 0, .2, .21, 0, `hsl(192,75%,${L}%)`); ell(-.02, -.03, .17, .17, 0, `hsl(188,80%,${L + 9}%)`);
-        cx.strokeStyle = ink; cx.lineCap = 'round'; cx.lineWidth = .022; cx.beginPath(); [.5, .85, 1.2].forEach(q => { const a = -q, X = Math.cos(a) * d, Y = Math.sin(a); cx.moveTo(X * .2, Y * .2); cx.quadraticCurveTo(X * .23, Y * .225, X * .255, Y * .235 - .015); }); cx.stroke(); // lashes
         cx.strokeStyle = '#1b1530'; cx.lineCap = 'round'; cx.lineWidth = .05;
         if (t.sleep > .5) { cx.beginPath(); cx.arc(0, -.03, .11, Math.PI * .15, Math.PI * .85); cx.stroke(); }
         else if (t.giggle > .2 || t.dance > 0) { cx.beginPath(); cx.arc(0, .05, .11, Math.PI * 1.15, Math.PI * 1.85); cx.stroke(); }
