@@ -995,6 +995,7 @@ button.tday:active{background:rgba(0,0,0,.05)}
 #playMode .pm-tile span{font-size:32px;line-height:1}
 #playMode .pm-tile.on{background:linear-gradient(135deg,rgba(255,93,143,.35),rgba(138,107,255,.45));border-color:rgba(255,255,255,.55)}
 #playMode .pm-tile:last-child:nth-child(3n+1){grid-column:1/-1;flex-direction:row;justify-content:center;gap:12px}
+@media (max-height:740px){#playMode .pm-tile{padding:7px 4px;gap:3px}#playMode .pm-tile span{font-size:27px}#playMode .pm-grid{gap:7px}#playMode .pm-mbox{padding:12px}}
 #playMode .pm-name{position:absolute;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));text-align:center;color:#fff;font:900 18px system-ui;opacity:0;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.4)}
 #playMode .pm-name.fade{animation:pmname 1.8s ease-out}
 @keyframes pmname{0%,40%{opacity:1}100%{opacity:0}}
