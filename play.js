@@ -1496,8 +1496,8 @@
     ridge(c, H * .455, H * .08, 2, n ? '#3b2757' : '#9a5fb5');
     const v = volc(), w = m * .1, bw = m * .58, by = H * .48; c.fillStyle = n ? '#36244f' : '#6a4596'; c.beginPath(); c.moveTo(v.x - bw, by); c.quadraticCurveTo(v.x - w * 2, v.y + H * .07, v.x - w, v.y); c.quadraticCurveTo(v.x, v.y + H * .012, v.x + w, v.y); c.quadraticCurveTo(v.x + w * 2, v.y + H * .07, v.x + bw, by); c.fill();
     c.fillStyle = n ? 'rgba(15,5,35,.35)' : 'rgba(55,25,100,.32)'; c.beginPath(); c.moveTo(v.x + w * .3, v.y + 4); c.quadraticCurveTo(v.x + w * .9, v.y + H * .1, v.x + bw * .35, by); c.lineTo(v.x + bw, by); c.quadraticCurveTo(v.x + w * 2, v.y + H * .07, v.x + w, v.y); c.fill();
-    for (let i = 0; i < 16; i++) dot(W * i / 15, H * .485 + rs(i) * 6, m * (.05 + rs(i + 3) * .035), `hsl(${150 + rs(i + 6) * 25},${n ? 35 : 45}%,${(n ? 14 : 27) + rs(i + 9) * 7}%)`);
-    c.fillStyle = grad(H * .47, H * .62, n ? '#2c5a45' : '#4fae72', n ? '#23493a' : '#35925c'); c.beginPath(); c.moveTo(0, H * .5); c.quadraticCurveTo(W * .4, H * .475, W, H * .5); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    for (let i = 0; i < 16; i++) dot(W * i / 15, H * .485 + rs(i) * 6, m * (.05 + rs(i + 3) * .035), `hsl(${166 + rs(i + 6) * 12},${n ? 38 : 48}%,${(n ? 12 : 21) + rs(i + 9) * 6}%)`);
+    c.fillStyle = grad(H * .47, H * .62, n ? '#174238' : '#1f7263', n ? '#10302b' : '#14534b'); c.beginPath(); c.moveTo(0, H * .5); c.quadraticCurveTo(W * .4, H * .475, W, H * .5); c.lineTo(W, H); c.lineTo(0, H); c.fill();
     const palm = (x, y, h, k) => { c.strokeStyle = n ? '#45302a' : '#8a5a3c'; c.lineCap = 'round'; const tx = x + h * .16 * k, ty = y - h; for (let j = 0; j <= 16; j++) { const u = j / 16, X = x + h * .16 * k * u * u, Y = y - h * u; dot(X, Y, h * (.052 - u * .02), j % 2 ? (n ? '#45302a' : '#8a5a3c') : (n ? '#54392f' : '#a56f4a')); }
       for (let i = 0; i < 9; i++) { const a = -Math.PI * (.02 + i * .12), L = h * .46, ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * .55 + L * .32; c.fillStyle = `hsl(${135 + i % 3 * 10},${n ? 38 : 52}%,${(n ? 20 : 34) + i % 2 * 7}%)`; c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo((tx + ex) / 2, Math.min(ty, ey) - L * .28, ex, ey); c.quadraticCurveTo((tx + ex) / 2, Math.min(ty, ey) - L * .02, tx, ty); c.fill(); } };
     palm(W * .05, fl + S * .04, H * .3, 1); palm(W * .96, fl + S * .06, H * .25, -1);
@@ -1511,8 +1511,17 @@
     const n = night(), m = M(), v = volc(), g0 = Math.min(1, cr.glow * 1.5), H0 = H * .2;
     for (let i = 0; i < 5; i++) { const u = (tSec * .07 + i / 5) % 1; cx.fillStyle = `rgba(${n ? '120,95,135' : '255,225,235'},${(1 - u) * .38})`; cx.beginPath(); cx.arc(v.x + Math.sin(u * 5 + i) * m * .03 + u * m * .07, v.y - u * H * .17, m * (.03 + u * .07), 0, TAU); cx.fill(); } // smoke
     const gl = cx.createRadialGradient(v.x, v.y, 0, v.x, v.y, m * (.14 + g0 * .26)); gl.addColorStop(0, `rgba(255,170,60,${.45 + g0 * .45})`); gl.addColorStop(1, 'rgba(255,90,40,0)'); cx.fillStyle = gl; cx.beginPath(); cx.arc(v.x, v.y, m * (.14 + g0 * .26), 0, TAU); cx.fill();
-    cx.fillStyle = `hsl(${32 + Math.sin(tSec * 3) * 6},100%,${n ? 50 : 60}%)`; cx.beginPath(); cx.ellipse(v.x, v.y + H * .003, m * .088, H * .007, 0, 0, TAU); cx.fill();
-    cx.lineCap = 'round'; [[-.45, -.9, .55], [.1, .3, .8], [.55, 1.15, .6]].forEach(([a, b, k]) => { const ln = H0 * k * (.3 + g0 * .7), x0 = v.x + a * m * .1, x1 = v.x + b * m * .16 * (.3 + g0 * .7) + a * m * .06; [[.03, `hsl(14,100%,${n ? 44 : 54}%)`], [.013, `hsl(45,100%,${n ? 56 : 66}%)`]].forEach(([w, col]) => { cx.strokeStyle = col; cx.lineWidth = m * w; cx.beginPath(); cx.moveTo(x0, v.y + H * .008); cx.quadraticCurveTo(x0 + (x1 - x0) * .2, v.y + ln * .5, x1, v.y + ln); cx.stroke(); }); }); // lava runs further when he roars
+    // lava: one connected pool that spills over the rim in three streams, and runs further when he roars
+    const lw = m * .1, reach = .32 + g0 * .68, lava = (k, dy, col) => {
+      const T = [[.62, 1.75, .6], [.03, .3, .68], [-.62, -1.5, .52]].map(([a, b, q], i) => ({ x: v.x + lw * (a + (b - a) * reach), y: v.y + H0 * q * reach * (k < 1 ? .95 : 1) + Math.sin(tSec * 1.7 + i * 2) * 2, r: lw * (.17 + .03 * Math.sin(tSec * 2.3 + i)) * k }));
+      const V = [[.98, .0], [.34, .1], [-.3, .1], [-.98, .0]].map(([a, d]) => [v.x + lw * a * (k < 1 ? .86 : 1), v.y + H * (.004 + d * (.13 + g0 * .1)) * (k < 1 ? .55 : 1) + dy]);
+      cx.fillStyle = col; cx.beginPath(); cx.moveTo(V[3][0], V[3][1]); cx.quadraticCurveTo(v.x, v.y - H * .013 * k + dy, V[0][0], V[0][1]);
+      T.forEach((q, i) => { const a = V[i], b = V[i + 1], my = u => a[1] + (q.y - a[1]) * u, top = (a[0] + b[0]) / 2, mid = top + (q.x - top) * .45;
+        cx.bezierCurveTo(a[0] - (a[0] - mid) * .55, my(.12), mid + q.r * 1.25, my(.45), q.x + q.r, q.y - q.r * .4); cx.bezierCurveTo(q.x + q.r, q.y + q.r, q.x - q.r, q.y + q.r, q.x - q.r, q.y - q.r * .4); cx.bezierCurveTo(mid - q.r * 1.25, my(.45), b[0] + (mid - b[0]) * .55, my(.12), b[0], b[1]); });
+      cx.closePath(); cx.fill();
+    };
+    const lg = (a, b) => { const g = cx.createLinearGradient(0, v.y, 0, v.y + H0 * .85 * reach); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+    lava(1, 0, lg(n ? '#e8651c' : '#ff8a24', n ? '#c23214' : '#f2431c')); lava(.5, H * .0015, lg(n ? '#f7c648' : '#ffe066', n ? '#ee8a26' : '#ffa62e'));
     if (cr.herd > 0) for (let i = 0; i < 4; i++) { // pterodactyls
       const d = cr.herdDir, q = m * (.075 + (i % 2) * .02), x = W * .5 + d * W * ((cr.herd * 2.3 - .7) - i * .19), y = H * (.12 + (i * 37 % 100) / 1000) + Math.sin(tSec * 2 + i * 2) * 8, f = Math.sin(tSec * 7 + i * 1.3), A = `hsl(${[262, 14, 190, 330][i]},${n ? 40 : 58}%,${n ? 36 : 50}%)`, B = `hsl(${[262, 14, 190, 330][i]},${n ? 40 : 65}%,${n ? 48 : 66}%)`;
       cx.save(); cx.translate(x, y); cx.scale(d * q, q); [[-.22, A], [.12, B]].forEach(([o, col]) => { cx.fillStyle = col; cx.beginPath(); cx.moveTo(.35 + o, 0); cx.quadraticCurveTo(.3 + o, -f * .7, -.25 + o, -f * 1.25 - .1); cx.quadraticCurveTo(-.2 + o, -f * .5, -.5 + o, -f * .35); cx.quadraticCurveTo(-.3 + o, -f * .1, -.35 + o, .06); cx.fill(); });
