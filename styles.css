@@ -978,6 +978,9 @@ button.tday:active{background:rgba(0,0,0,.05)}
 #playMode.hint-off .pm-hint{opacity:0}
 #playMode .pm-scn{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:44px;height:44px;border:0;padding:0;border-radius:50%;background:rgba(255,255,255,.08);opacity:.35;touch-action:none;transition:opacity .2s}
 #playMode.scn-holding .pm-scn{opacity:1}
+#playMode.pm-bright .pm-exit,#playMode.pm-bright .pm-snd,#playMode.pm-bright .pm-scn{background:rgba(24,18,62,.6);opacity:.7}
+#playMode.pm-bright.holding .pm-exit,#playMode.pm-bright.scn-holding .pm-scn{opacity:1}
+#playMode.pm-bright .pm-hint{text-shadow:0 1px 4px rgba(10,8,40,.75)}
 #playMode .pm-scn svg{position:absolute;inset:0;width:44px;height:44px;transform:rotate(-90deg)}
 #playMode .pm-scn circle{fill:none;stroke-width:3}
 #playMode .pm-prog2{stroke:#fff;stroke-linecap:round;stroke-dasharray:119.38;stroke-dashoffset:119.38}
